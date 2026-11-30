@@ -4,7 +4,7 @@ const safe = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 const localDate = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 let data = null;
 let activePage = 'home';
-let soundOn = localStorage.getItem('boli-sound') !== 'off';
+let soundOn = localStorage.getItem('chotu-sound') !== 'off';
 let recognition = null;
 let listening = false;
 let notified = new Set();
@@ -12,15 +12,15 @@ let providerConfig = { openai: false, stt: false, tts: false };
 let busy = false, speaking = false, recorder = null, recordingStarting = false;
 let speechVersion = 0, speechRequest = null;
 const replyPlayer = new AudioReplyPlayer();
-const preferredLanguage = localStorage.getItem('boli-language') || 'auto';
-const sessionId = localStorage.getItem('boli-session') || crypto.randomUUID();
-localStorage.setItem('boli-session', sessionId);
+const preferredLanguage = localStorage.getItem('chotu-language') || 'auto';
+const sessionId = localStorage.getItem('chotu-session') || crypto.randomUUID();
+localStorage.setItem('chotu-session', sessionId);
 const controls = document.createElement('div');
 controls.className = 'voice-controls';
 controls.innerHTML = `<label>Speak in <select id="voiceLanguage" aria-label="Voice language"><option value="auto">Auto · English / हिन्दी</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></label><label class="handsfree"><input type="checkbox" id="handsFree"> Hands-free follow-ups</label><button type="button" id="newConversation" class="text-link">New conversation</button>`;
 $('#commandForm').before(controls);
 $('#voiceLanguage').value = preferredLanguage;
-$('#voiceLanguage').addEventListener('change', () => { stopSpeaking(); localStorage.setItem('boli-language', $('#voiceLanguage').value); if (!busy) voiceState('Ready. Tell me what you need.'); });
+$('#voiceLanguage').addEventListener('change', () => { stopSpeaking(); localStorage.setItem('chotu-language', $('#voiceLanguage').value); if (!busy) voiceState('Ready. Tell me what you need.'); });
 const thread = document.createElement('div');
 thread.id = 'conversation'; thread.className = 'conversation'; thread.setAttribute('role', 'log'); thread.setAttribute('aria-live', 'polite');
 controls.before(thread);
@@ -29,7 +29,7 @@ $('.voice-card').append(providerLabel);
 
 function appendMessage(role, content, invoiceId = null, error = false, language = null, spoken = null) {
   const message = document.createElement('div'); message.className = `chat-message ${role} ${error ? 'chat-error' : ''}`;
-  message.innerHTML = `<span class="chat-avatar">${role === 'user' ? 'You' : 'b.'}</span><div><small>${role === 'user' ? 'YOU' : 'BOLI'}</small><p>${safe(content)}</p>${invoiceId ? `<button class="invoice-chat-button" data-invoice="${Number(invoiceId)}">View invoice #${Number(invoiceId)}</button>` : ''}</div>`;
+  message.innerHTML = `<span class="chat-avatar">${role === 'user' ? 'You' : 'c.'}</span><div><small>${role === 'user' ? 'YOU' : 'CHOTU'}</small><p>${safe(content)}</p>${invoiceId ? `<button class="invoice-chat-button" data-invoice="${Number(invoiceId)}">View invoice #${Number(invoiceId)}</button>` : ''}</div>`;
   thread.append(message); thread.scrollTop = thread.scrollHeight;
   if (role === 'assistant') {
     const replay = document.createElement('button'); replay.type = 'button'; replay.className = 'replay-reply';
@@ -48,7 +48,7 @@ function voiceState(message) {
   $('#voiceHint').textContent = message;
   $('#micBtn').classList.toggle('listening', listening);
   $('#micBtn').setAttribute('aria-label', listening ? 'Stop recording and send' : 'Start voice command');
-  $('#micButtonText').textContent = listening ? 'Finish speaking' : 'Speak to Boli';
+  $('#micButtonText').textContent = listening ? 'Finish speaking' : 'Speak to Chotu';
   $('#commandForm button').disabled = busy;
   $('#micBtn').disabled = busy || recordingStarting;
 }
@@ -62,14 +62,14 @@ async function speak(message, followUp = false, language = null, spoken = null, 
   };
   if (!soundOn && !force) { after(); return; }
   language ||= $('#voiceLanguage').value === 'hi-IN' || /[\u0900-\u097f]/.test(message) ? 'hi-IN' : 'en-IN';
-  speaking = true; voiceState('Preparing Boli’s reply…');
+  speaking = true; voiceState('Preparing Chotu’s reply…');
   if (providerConfig.tts) {
     try {
       speechRequest = new AbortController();
       const response = await fetch('/api/speak', { method: 'POST', signal: speechRequest.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: spoken || message, language }) });
       if (!response.ok) throw new Error((await response.json()).error);
       const bytes = await response.arrayBuffer(); if (version !== speechVersion) return;
-      await replyPlayer.play(bytes, () => { if (version === speechVersion) voiceState('Boli is speaking…'); });
+      await replyPlayer.play(bytes, () => { if (version === speechVersion) voiceState('Chotu is speaking…'); });
       after(); return;
     } catch (error) {
       if (version !== speechVersion) return;
@@ -86,7 +86,7 @@ async function speak(message, followUp = false, language = null, spoken = null, 
     const utterance = new SpeechSynthesisUtterance(spoken || message); utterance.lang = language;
     utterance.voice = speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase() === language.toLowerCase()) || speechSynthesis.getVoices().find(voice => voice.lang.startsWith(language.slice(0, 2))) || null;
     utterance.rate = 0.97;
-    voiceState('Boli is speaking…');
+    voiceState('Chotu is speaking…');
     utterance.onend = after; utterance.onerror = after; speechSynthesis.speak(utterance);
   } else after();
 }
@@ -264,7 +264,7 @@ function setupVoice() {
     if (event.results[event.results.length - 1].isFinal) runCommand(transcript);
   };
   recognition.onerror = (event) => { voiceState(event.error === 'not-allowed' ? 'Microphone access is blocked. Allow it in your browser, or type a message.' : 'Could not hear that. Try again or type a message.'); };
-  recognition.onend = () => { listening = false; $('#micBtn').classList.remove('listening'); $('#micButtonText').textContent = 'Speak to Boli'; };
+  recognition.onend = () => { listening = false; $('#micBtn').classList.remove('listening'); $('#micButtonText').textContent = 'Speak to Chotu'; };
 }
 async function toggleMic() {
   if (busy || recordingStarting) return;
@@ -303,12 +303,17 @@ async function initializeAssistant() {
   providerLabel.textContent = `${providerConfig.stt ? 'Gnani speech input' : providerConfig.openai ? 'OpenAI speech input' : 'Browser dictation'} · ${providerConfig.openai ? 'OpenAI conversation' : 'Built-in conversation'} · ${providerConfig.tts ? 'Gnani spoken replies' : 'Browser spoken replies'}`;
   const saved = await api(`/api/conversation?session_id=${encodeURIComponent(sessionId)}`);
   if (saved.history.length) saved.history.forEach(item => appendMessage(item.role === 'user' ? 'user' : 'assistant', item.content, item.invoice_id, false, item.language));
-  else appendMessage('assistant', "Hi, I'm Boli. Tell me what happened in your shop. You can say, ‘I sold sugar for 200 rupees.’");
+  else {
+    const shop = data || await api('/api/state');
+    appendMessage('assistant', shop.items.length
+      ? "Hi, I'm Chotu. Tell me what happened in your shop. You can say, ‘I sold sugar for 200 rupees.’"
+      : "Hi, I'm Chotu. Let's add your first item. Say, ‘Add 10 kg sugar at 50 rupees per kg.’");
+  }
   setupVoice();
 }
 function checkAlerts() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  data.reminders.filter(r => r.due_at <= localDate() && !notified.has(r.id)).forEach(r => { new Notification('Boli Khata reminder', { body: r.text }); notified.add(r.id); });
+  data.reminders.filter(r => r.due_at <= localDate() && !notified.has(r.id)).forEach(r => { new Notification('Chotu reminder', { body: r.text }); notified.add(r.id); });
 }
 document.addEventListener('click', async (event) => {
   const nav = event.target.closest('[data-page]'); if (nav) return openPage(nav.dataset.page);
@@ -326,8 +331,8 @@ $('#sellerSearch').addEventListener('input', renderPartners);
 $('#reportMonth').addEventListener('change', loadReport);
 $('#micBtn').addEventListener('click', toggleMic);
 $('#topMicBtn').addEventListener('click', () => { openPage('home'); $('#micBtn').click(); });
-$('#soundBtn').addEventListener('click', () => { soundOn = !soundOn; localStorage.setItem('boli-sound', soundOn ? 'on' : 'off'); $('#soundBtn').classList.toggle('muted-sound', !soundOn); $('#soundBtn').setAttribute('aria-pressed', String(soundOn)); if (!soundOn) stopSpeaking(); });
-$('#newConversation').addEventListener('click', () => { stopSpeaking(); localStorage.removeItem('boli-session'); location.reload(); });
+$('#soundBtn').addEventListener('click', () => { soundOn = !soundOn; localStorage.setItem('chotu-sound', soundOn ? 'on' : 'off'); $('#soundBtn').classList.toggle('muted-sound', !soundOn); $('#soundBtn').setAttribute('aria-pressed', String(soundOn)); if (!soundOn) stopSpeaking(); });
+$('#newConversation').addEventListener('click', () => { stopSpeaking(); localStorage.removeItem('chotu-session'); location.reload(); });
 $('#closeDialog').addEventListener('click', () => $('#formDialog').close());
 $('#cancelDialog').addEventListener('click', () => $('#formDialog').close());
 $('#closeInvoice').addEventListener('click', () => $('#invoiceDialog').close());

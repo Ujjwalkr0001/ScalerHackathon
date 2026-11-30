@@ -1,4 +1,4 @@
-"""Boli Khata: a small, key-free voice-first shop ledger."""
+"""Chotu: a small, key-free voice-first shop ledger."""
 from __future__ import annotations
 
 import json
@@ -117,20 +117,6 @@ def init_db():
           PRIMARY KEY(session_id,request_id)
         );
         """)
-        if db.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0:
-            db.executemany("INSERT INTO items(name,unit,price_paise,stock,low_at) VALUES(?,?,?,?,?)", [
-                ("Sugar", "kg", 4600, 18, 5), ("Rice", "kg", 6200, 25, 6),
-                ("Milk", "packet", 3000, 12, 5), ("Tea", "packet", 12000, 9, 3),
-                ("Cooking oil", "litre", 15500, 4, 5), ("Salt", "kg", 2200, 16, 4),
-            ])
-        if db.execute("SELECT COUNT(*) FROM partners").fetchone()[0] == 0:
-            db.executemany("INSERT INTO partners(seller,item,price_paise,stock,phone) VALUES(?,?,?,?,?)", [
-                ("Gupta General Store", "Sugar", 4400, 30, ""),
-                ("Gupta General Store", "Cooking oil", 14900, 8, ""),
-                ("Asha Mart", "Sugar", 4700, 20, ""),
-                ("Asha Mart", "Rice", 5900, 40, ""),
-                ("Khan Kirana", "Milk", 2800, 15, ""),
-            ])
 
 
 def now():
@@ -486,5 +472,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     init_db()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    print(f"Boli Khata running at http://localhost:{PORT}", flush=True)
+    print(f"Chotu running at http://localhost:{PORT}", flush=True)
     server.serve_forever()

@@ -136,7 +136,7 @@ h1 em { color: #74856e; font-style: italic; font-weight: 400; }
 .suggestions button:hover { color: #2e4934; background: #fffefa; }
 
 /* Uiverse button, scoped to the one voice action. */
-.voice-card .boli-voice-button {
+.voice-card .chotu-voice-button {
   grid-column: 2;
   cursor: pointer;
   font-size: 1rem;
@@ -154,8 +154,8 @@ h1 em { color: #74856e; font-style: italic; font-weight: 400; }
   isolation: isolate;
   transition: background .3s, transform .3s;
 }
-.voice-card .boli-voice-button:hover { transform: scale(.98); box-shadow: none; }
-.boli-voice-button::after {
+.voice-card .chotu-voice-button:hover { transform: scale(.98); box-shadow: none; }
+.chotu-voice-button::after {
   content: "";
   position: absolute;
   width: 65%;
@@ -167,8 +167,8 @@ h1 em { color: #74856e; font-style: italic; font-weight: 400; }
   z-index: -1;
   transition: box-shadow .3s;
 }
-.boli-voice-button:hover::after { box-shadow: 0 0 10px #ffffff18; }
-.boli-voice-blob-one {
+.chotu-voice-button:hover::after { box-shadow: 0 0 10px #ffffff18; }
+.chotu-voice-blob-one {
   position: absolute;
   width: 70px;
   height: 100%;
@@ -179,8 +179,8 @@ h1 em { color: #74856e; font-style: italic; font-weight: 400; }
   box-shadow: -10px 10px 30px #0051ff2d;
   transition: background .3s, box-shadow .3s;
 }
-.boli-voice-button:hover .boli-voice-blob-one { box-shadow: -5px 5px 20px #000; }
-.boli-voice-inner {
+.chotu-voice-button:hover .chotu-voice-blob-one { box-shadow: -5px 5px 20px #000; }
+.chotu-voice-inner {
   padding: 14px 25px;
   border-radius: 14px;
   color: #fff;
@@ -194,8 +194,8 @@ h1 em { color: #74856e; font-style: italic; font-weight: 400; }
   white-space: nowrap;
   font-weight: 600;
 }
-.boli-voice-button:hover .boli-voice-inner { background: radial-gradient(circle 80px at 80% -50%, #333333, #0f0f0f); }
-.boli-voice-inner::before {
+.chotu-voice-button:hover .chotu-voice-inner { background: radial-gradient(circle 80px at 80% -50%, #333333, #0f0f0f); }
+.chotu-voice-inner::before {
   content: "";
   width: 100%;
   height: 100%;
@@ -207,11 +207,11 @@ h1 em { color: #74856e; font-style: italic; font-weight: 400; }
   transition: opacity .3s;
   pointer-events: none;
 }
-.boli-voice-button:hover .boli-voice-inner::before { opacity: 0; }
-.voice-card .boli-voice-button svg { width: 21px; height: 21px; flex: none; stroke: currentColor; stroke-width: 2; fill: none; }
-.voice-card .boli-voice-button.listening { background: radial-gradient(circle 80px at 80% -10%, #fff, #763f38); animation: boli-recording 1.2s ease-in-out infinite alternate; }
-.voice-card .boli-voice-button:disabled { opacity: .68; transform: none; }
-@keyframes boli-recording { to { box-shadow: 0 0 0 8px #ad6e5b22; } }
+.chotu-voice-button:hover .chotu-voice-inner::before { opacity: 0; }
+.voice-card .chotu-voice-button svg { width: 21px; height: 21px; flex: none; stroke: currentColor; stroke-width: 2; fill: none; }
+.voice-card .chotu-voice-button.listening { background: radial-gradient(circle 80px at 80% -10%, #fff, #763f38); animation: chotu-recording 1.2s ease-in-out infinite alternate; }
+.voice-card .chotu-voice-button:disabled { opacity: .68; transform: none; }
+@keyframes chotu-recording { to { box-shadow: 0 0 0 8px #ad6e5b22; } }
 
 .stats-grid { gap: 13px; }
 .stat-card, .panel, .report-card { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; box-shadow: none; }
@@ -257,7 +257,7 @@ th, td, .invoice-row { border-color: #eae9e0; }
   .voice-card { display: flex; flex-direction: column; padding: 24px 20px 20px; }
   .voice-copy { width: 100%; }
   .voice-card h2 { font-size: 29px; }
-  .voice-card .boli-voice-button { align-self: flex-start; margin-top: 20px; }
+  .voice-card .chotu-voice-button { align-self: flex-start; margin-top: 20px; }
   .conversation, .voice-controls, .command-form, .suggestions, .provider-label { width: 100%; }
   .conversation { margin-top: 24px; }
   .voice-controls { justify-content: space-between; }
@@ -271,6 +271,6 @@ th, td, .invoice-row { border-color: #eae9e0; }
   .partner-row .call-button, .partner-row .no-phone { grid-column: 2 / -1; justify-self: start; margin: -2px 0 0; min-width: 0; text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .voice-card .boli-voice-button.listening { animation: none; }
-  .boli-voice-button, .boli-voice-button *, .boli-voice-button::after { transition-duration: 0s; }
+  .voice-card .chotu-voice-button.listening { animation: none; }
+  .chotu-voice-button, .chotu-voice-button *, .chotu-voice-button::after { transition-duration: 0s; }
 }

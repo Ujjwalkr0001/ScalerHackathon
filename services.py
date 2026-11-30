@@ -40,7 +40,7 @@ def configured():
 
 
 def request(url, body, headers, provider):
-    req = urllib.request.Request(url, data=body, headers={**headers, 'User-Agent': 'BoliKhata/1.0'}, method='POST')
+    req = urllib.request.Request(url, data=body, headers={**headers, 'User-Agent': 'Chotu/1.0'}, method='POST')
     try:
         with urllib.request.urlopen(req, timeout=25) as response:
             return response.read()
@@ -78,7 +78,7 @@ def openai_chat(messages, schema=None):
 
 
 def multipart(fields, audio, file_field):
-    boundary = 'Boli' + uuid.uuid4().hex
+    boundary = 'Chotu' + uuid.uuid4().hex
     parts = []
     for name, value in fields.items():
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())

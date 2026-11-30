@@ -1,4 +1,4 @@
-# Boli Khata
+# Chotu
 
 A conversational shop assistant for the **Small business** track of Scaler × Wispr Flow's *India Runs on Voice* hackathon. Speak into the microphone: Gnani transcribes, OpenAI understands the conversation, the app updates SQLite, and Gnani speaks a confirmation. Inventory, credit book, nearby sellers, reminders, and reports also have their own screens.
 
@@ -8,7 +8,7 @@ A conversational shop assistant for the **Small business** track of Scaler × Wi
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. Docker publishes port 3000 and stores SQLite data in the `shop_data` volume. The screen opens with sample inventory and sample nearby seller quotes. Sales, credit and reports start empty so the demo's accounting is honest.
+Open **http://localhost:3000**. Docker publishes port 3000 and stores SQLite data in the `shop_data` volume. A new installation starts with an empty inventory, credit book, seller list, reminders, and reports. Add your first item by voice or with **Add item**.
 
 You can also run `python server.py` with Python 3.10 or newer. The server reads an optional local `.env` automatically. On Windows, install `tzdata` if Python cannot find the Asia/Kolkata time zone.
 
@@ -16,14 +16,21 @@ You can also run `python server.py` with Python 3.10 or newer. The server reads 
 
 Tap the microphone, speak, then pause or tap again to send. The app records up to 25 seconds of mono WAV. Choose **Auto · English / हिन्दी**, **English**, or **हिन्दी**. Auto detects English/Hindi and keeps the language for short follow-up answers. Hindi mode gives Hindi confirmations and questions. Enable **Hands-free follow-ups** to answer a follow-up question without tapping the mic again. You can also type or use Wispr Flow in the message field.
 
-Example conversation:
+Example conversation, starting with an empty shop:
 
-> You: I sold sugar for 200 rupees.  
-> Boli: Got it, ₹200.00 of Sugar. How many kg did you sell?  
-> You: 2 kg, paid in cash.  
-> Boli: Okay, I've recorded a sale of ₹200.00 and updated the stock. Bill number 1 is ready.
+> You: Add 10 kg sugar at 50 rupees per kg.
+>
+> Chotu: Okay. Added Sugar with 10 kg at ₹50.00 each.
+>
+> You: I sold sugar for 200 rupees.
+>
+> Chotu: Got it, ₹200.00 of Sugar. How many kg did you sell?
+>
+> You: 2 kg, paid in cash.
+>
+> Chotu: Okay, I've recorded a sale of ₹200.00 and updated the stock. Bill number 1 is ready.
 
-The app asks for quantity because a rupee amount alone does not tell it how much stock was sold. It keeps the stated sale amount, uses the actual quantity to reduce stock, and leaves the inventory's general selling price unchanged. For credit it asks for a customer name. Say `cancel` to discard a pending action.
+Add products before selling them. The app asks for quantity because a rupee amount alone does not tell it how much stock was sold. It keeps the stated sale amount, uses the actual quantity to reduce stock, and leaves the inventory's general selling price unchanged. For credit it asks for a customer name. Say `cancel` to discard a pending action.
 
 Other examples:
 
@@ -47,7 +54,7 @@ The **Quick actions** forms cover the same workflows, including invoices with se
 - A credit sale adds to a customer balance; a later payment lowers that balance.
 - New items, restocking and price changes update the database immediately.
 - The monthly report shows sales, invoices, credit sales, cash collected and top items.
-- Nearby seller quotes can be compared by price. The initial quotes are demo records, **not live prices**. Add a real seller's phone number to get a call link and confirm availability.
+- Nearby seller quotes can be compared by price. Quotes are entered by the shopkeeper, **not live prices**. Add a seller's phone number to get a call link and confirm availability.
 - Reminders appear in the app. Optional browser notifications work while the page is open and permission is granted; the app does not send SMS or background push messages.
 
 ## Voice and data notes
@@ -58,7 +65,7 @@ The assistant uses [OpenAI structured outputs](https://developers.openai.com/api
 
 Microphone recording needs permission and a secure context (localhost or HTTPS). Voice audio is sent to the configured speech provider for transcription; chat history and the shop snapshot are sent to OpenAI when flexible interpretation is needed. This app does not save audio files. Records and conversation history are stored in SQLite. Stock and customer balance answers come from the database, and the AI never directly writes to it.
 
-The SQLite file is local to this deployment. For a real multi-shop rollout, add accounts, access controls, and a shared quote service. Demo quotes are stored in each app instance; sellers do not receive automatic messages.
+The SQLite file is local to this deployment. For a real multi-shop rollout, add accounts, access controls, and a shared quote service. Seller quotes are stored in each app instance; sellers do not receive automatic messages. To deliberately reset every saved record later, run `docker compose down --volumes` before starting the app again.
 
 ## Test
 

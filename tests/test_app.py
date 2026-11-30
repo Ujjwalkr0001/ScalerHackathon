@@ -18,6 +18,20 @@ class ShopTests(unittest.TestCase):
         self.dir_patch.start(); self.db_patch.start()
         self.addCleanup(self.dir_patch.stop); self.addCleanup(self.db_patch.stop)
         server.init_db()
+        with server.connect() as db:
+            db.executemany("INSERT INTO items(name,unit,price_paise,stock,low_at) VALUES(?,?,?,?,?)", [
+                ("Sugar", "kg", 4600, 18, 5), ("Rice", "kg", 6200, 25, 6),
+                ("Milk", "packet", 3000, 12, 5), ("Tea", "packet", 12000, 9, 3),
+                ("Cooking oil", "litre", 15500, 4, 5), ("Salt", "kg", 2200, 16, 4),
+            ])
+
+    def test_empty_inventory_is_not_reseeded_on_restart(self):
+        with server.connect() as db:
+            db.execute("DELETE FROM items")
+        server.init_db()
+        with server.connect() as db:
+            self.assertEqual(server.state(db)['items'], [])
+            self.assertEqual(server.state(db)['partners'], [])
 
     def action(self, kind, values):
         with server.connect() as db:

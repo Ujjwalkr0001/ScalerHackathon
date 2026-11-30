@@ -5,4 +5,4 @@ class CaptureProcessor extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('boli-capture', CaptureProcessor);
+registerProcessor('chotu-capture', CaptureProcessor);

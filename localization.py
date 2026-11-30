@@ -62,7 +62,7 @@ def hindi_reply(kind, result, values, db, shop):
     if kind == 'navigate': return f"यह रही आपकी {PAGE_NAMES.get(result.get('page'), 'दुकान की जानकारी')}।"
     if kind == 'chat':
         message = result['message']
-        if message.startswith('Hello!'): return 'नमस्ते! आज क्या बेचा है? स्टॉक, उधार या किसी और काम के बारे में भी बता सकते हैं।'
+        if message.startswith('Hello!'): return 'नमस्ते! दुकान में क्या जोड़ना, बेचना या बदलना है? बताइए।'
         if message.startswith("You're welcome"): return 'ज़रूर। दुकान का और कौन सा काम करना है?'
-        if message.startswith('I can record sales'): return 'मैं बिक्री, बिल, स्टॉक, दाम और उधार का हिसाब रख सकती हूँ। याद दिलाने का काम भी कर सकती हूँ। बताइए, क्या करना है?'
+        if message.startswith('I can record sales'): return 'बिक्री, बिल, स्टॉक, दाम, उधार और रिमाइंडर में मदद करूँ। बताइए, क्या करना है?'
     return result['message']

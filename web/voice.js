@@ -40,7 +40,7 @@ class WavRecorder {
       this.context = new AudioContext({ sampleRate: 16000 });
       await this.context.audioWorklet.addModule('/recorder-worklet.js');
       this.source = this.context.createMediaStreamSource(this.stream);
-      this.capture = new AudioWorkletNode(this.context, 'boli-capture');
+      this.capture = new AudioWorkletNode(this.context, 'chotu-capture');
       this.gain = this.context.createGain(); this.gain.gain.value = 0;
       this.source.connect(this.capture); this.capture.connect(this.gain); this.gain.connect(this.context.destination);
       this.capture.port.onmessage = ({ data }) => {
