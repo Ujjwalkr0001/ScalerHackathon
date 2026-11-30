@@ -417,11 +417,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "Invoice not found."}, 404)
                     lines = [dict(r) for r in db.execute("SELECT * FROM invoice_lines WHERE invoice_id=?", (invoice_id,))]
                     return self.send_json({"invoice": dict(invoice), "lines": lines})
-            if parsed.path in ("/", "/index.html", "/app.js", "/voice.js", "/recorder-worklet.js", "/style.css", "/favicon.svg"):
+            static_files = ("/", "/index.html", "/app.js", "/voice.js", "/recorder-worklet.js", "/style.css", "/theme.css", "/favicon.svg")
+            font_files = {f"/fonts/{name}" for name in ("cormorant-400-normal.woff2", "cormorant-400-italic.woff2", "cormorant-500-normal.woff2", "montserrat-400-normal.woff2")}
+            if parsed.path in static_files or parsed.path in font_files:
                 name = "index.html" if parsed.path == "/" else parsed.path.lstrip("/")
                 target = ROOT / "web" / name
                 data = target.read_bytes()
-                mime = "text/html" if name.endswith("html") else "text/javascript" if name.endswith("js") else "image/svg+xml" if name.endswith("svg") else "text/css"
+                mime = "text/html" if name.endswith("html") else "text/javascript" if name.endswith("js") else "image/svg+xml" if name.endswith("svg") else "font/woff2" if name.endswith("woff2") else "text/css"
                 self.send_response(200)
                 self.send_header("Content-Type", f"{mime}; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))

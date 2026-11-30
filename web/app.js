@@ -48,6 +48,7 @@ function voiceState(message) {
   $('#voiceHint').textContent = message;
   $('#micBtn').classList.toggle('listening', listening);
   $('#micBtn').setAttribute('aria-label', listening ? 'Stop recording and send' : 'Start voice command');
+  $('#micButtonText').textContent = listening ? 'Finish speaking' : 'Speak to Boli';
   $('#commandForm button').disabled = busy;
   $('#micBtn').disabled = busy || recordingStarting;
 }
@@ -263,7 +264,7 @@ function setupVoice() {
     if (event.results[event.results.length - 1].isFinal) runCommand(transcript);
   };
   recognition.onerror = (event) => { voiceState(event.error === 'not-allowed' ? 'Microphone access is blocked. Allow it in your browser, or type a message.' : 'Could not hear that. Try again or type a message.'); };
-  recognition.onend = () => { listening = false; $('#micBtn').classList.remove('listening'); };
+  recognition.onend = () => { listening = false; $('#micBtn').classList.remove('listening'); $('#micButtonText').textContent = 'Speak to Boli'; };
 }
 async function toggleMic() {
   if (busy || recordingStarting) return;

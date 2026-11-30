@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 .playwright-cli/
 output/
+forever-lite-v1.0.0.zip
