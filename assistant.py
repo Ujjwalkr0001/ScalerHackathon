@@ -87,8 +87,8 @@ def interpret(text, history, pending, snapshot, shop, language='en-IN'):
     known = built_in(text, pending, shop)
     if known:
         return known
-    if not services.key('GROQ_API_KEY'):
-        return {'kind': 'chat', 'message': 'Tell me the item and amount, for example “I sold sugar for 200”. For more flexible conversation, set the Groq key. You can also use the quick actions.'}
+    if not services.key('OPENAI_API_KEY'):
+        return {'kind': 'chat', 'message': 'Tell me the item and amount, for example “I sold sugar for 200”. For more flexible conversation, set the OpenAI key. You can also use the quick actions.'}
     prompt = '''You are Boli, a concise conversational assistant for a kirana shop. Return one JSON object.
 Use a FLAT JSON object: kind, message, page and the operation fields at the top level. NEVER nest a payload object. Include every schema field; set unused fields to null. Allowed kinds and their operation fields:
 sale: {items:[{name,quantity,total?}],customer?,payment:"paid"|"credit",due_date?}. total is the actual line total in RUPEES ONLY when stated. quantity is in the item's inventory unit. NEVER infer quantity from money. Null if missing. Default payment paid for a completed sale unless user says credit. Default customer Walk-in only for paid sales.
@@ -106,7 +106,7 @@ For conversation use kind=chat,message. Reply naturally in the user's language, 
                'reminders': snapshot['reminders']}
     prompt += '\nCurrent shop snapshot (all amounts in rupees): ' + json.dumps(context, ensure_ascii=False)
     messages = [{'role': 'system', 'content': prompt}] + [{'role': m['role'], 'content': m['content']} for m in history[-10:]] + [{'role': 'user', 'content': text}]
-    result = services.groq(messages, schema=INTENT_SCHEMA)
+    result = services.openai_chat(messages, schema=INTENT_SCHEMA)
     if not isinstance(result, dict):
         raise shop.AppError('Please say that again with the item and amount.')
     if 'payload' not in result:

@@ -57,8 +57,8 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(kind, "sale")
         self.assertEqual(len(values["items"]), 2)
         self.assertEqual(values["customer"], "Ramesh")
-        response = {"choices": [{"message": {"content": json.dumps({"kind": "price", "payload": {"name": "Sugar", "price": 55}})}}]}
-        with patch.dict("server.os.environ", {"GROQ_API_KEY": "test-only"}), patch.object(server.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
+        response = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"kind": "price", "payload": {"name": "Sugar", "price": 55}})}}]}
+        with patch.dict("server.os.environ", {"OPENAI_API_KEY": "test-only"}), patch.object(server.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
             self.assertEqual(server.interpret_command("चीनी का दाम 55 करो")[0], "price")
 
     def test_reminder_quote_and_summary(self):
@@ -112,21 +112,25 @@ class ShopTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM invoices').fetchone()[0], 0)
 
     def test_ai_questions_use_live_snapshot_and_dont_mutate(self):
-        with patch.object(assistant.services, 'groq', return_value={'kind': 'chat', 'message': 'You have 18 kg of sugar.'}) as model:
+        with patch.object(assistant.services, 'openai_chat', return_value={'kind': 'chat', 'message': 'You have 18 kg of sugar.'}) as model:
             self.chat('How much sugar is left?')
             self.assertIn('Sugar', model.call_args[0][0][0]['content'])
         with server.connect() as db:
             self.assertEqual(server.item_for(db, 'Sugar')['stock'], 18)
 
-    def test_key_free_sale_and_failed_provider_schema_retry(self):
-        with patch.dict('services.os.environ', {'GROQ_API_KEY': '', 'GNANI_STT_KEY': '', 'GNANI_TTS_KEY': ''}), patch.object(assistant.services, 'groq') as model:
+    def test_key_free_sale_and_openai_structured_request(self):
+        with patch.dict('services.os.environ', {'OPENAI_API_KEY': '', 'GNANI_STT_KEY': '', 'GNANI_TTS_KEY': ''}), patch.object(assistant.services, 'openai_chat') as model:
             self.chat('I sold sugar for 200')
             self.chat('2 kg, paid in cash')
             model.assert_not_called()
-        response = {'choices': [{'message': {'content': json.dumps({'kind': 'chat', 'message': 'Hello'})}}]}
-        with patch.dict('services.os.environ', {'GROQ_API_KEY': 'test-only'}), patch.object(assistant.services, 'request', side_effect=[assistant.services.ProviderError('Invalid schema output', code='json_validate_failed'), json.dumps(response).encode()]) as provider:
-            assistant.services.groq([{'role': 'user', 'content': 'Hello'}], schema=assistant.INTENT_SCHEMA)
-            self.assertEqual(provider.call_count, 2)
+        response = {'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps({'kind': 'chat', 'message': 'Hello'})}}]}
+        with patch.dict('services.os.environ', {'OPENAI_API_KEY': 'test-only'}), patch.object(assistant.services, 'request', return_value=json.dumps(response).encode()) as provider:
+            result = assistant.services.openai_chat([{'role': 'user', 'content': 'Hello'}], schema=assistant.INTENT_SCHEMA)
+            self.assertEqual(result['message'], 'Hello')
+            self.assertEqual(provider.call_args[0][0], 'https://api.openai.com/v1/chat/completions')
+            sent = json.loads(provider.call_args[0][1])
+            self.assertEqual(sent['model'], 'gpt-4.1-mini')
+            self.assertTrue(sent['response_format']['json_schema']['strict'])
 
     def test_hindi_sale_followup_keeps_language_and_exact_amount(self):
         first = assistant.respond({'text': 'I sold sugar for 104', 'language': 'hi-IN', 'session_id': 'hindi'}, server)

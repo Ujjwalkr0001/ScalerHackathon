@@ -35,7 +35,7 @@ def key(name):
 
 
 def configured():
-    return {'groq': bool(key('GROQ_API_KEY')), 'stt': bool(key('GNANI_STT_KEY')),
+    return {'openai': bool(key('OPENAI_API_KEY')), 'stt': bool(key('GNANI_STT_KEY')),
             'tts': bool(key('GNANI_TTS_KEY'))}
 
 
@@ -58,30 +58,20 @@ def request(url, body, headers, provider):
         raise ProviderError(f'{provider} could not be reached. Try again in a moment.') from None
 
 
-def groq(messages, schema=None):
-    if not key('GROQ_API_KEY'):
-        raise ProviderError('Groq key is not set. Built-in shop commands still work.')
-    body = {'model': os.environ.get('GROQ_MODEL', 'openai/gpt-oss-120b'),
+def openai_chat(messages, schema=None):
+    if not key('OPENAI_API_KEY'):
+        raise ProviderError('OpenAI key is not set. Built-in shop commands still work.')
+    body = {'model': os.environ.get('OPENAI_MODEL', 'gpt-4.1-mini'),
             'messages': messages, 'response_format': {'type': 'json_object'},
             'temperature': 0.1, 'max_completion_tokens': 2400}
-    if 'gpt-oss' in body['model']:
-        body['reasoning_effort'] = 'low'
     if schema:
         body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': 'shop_intent', 'strict': True, 'schema': schema}}
     try:
-        try:
-            raw = request('https://api.groq.com/openai/v1/chat/completions', json.dumps(body).encode(),
-                          {'Authorization': 'Bearer ' + key('GROQ_API_KEY'), 'Content-Type': 'application/json'}, 'Groq')
-        except ProviderError as error:
-            if error.code != 'json_validate_failed' or not schema:
-                raise
-            # A provider validation failure has not performed any ledger operation.
-            # Retry once in JSON mode; the domain layer still validates every field.
-            body['response_format'] = {'type': 'json_object'}
-            body['messages'] = messages + [{'role': 'system', 'content': 'Return a flat JSON object matching this schema. Include all keys, use null for unused values, and include total:null for an item with no stated sale amount. Schema: ' + json.dumps(schema)}]
-            raw = request('https://api.groq.com/openai/v1/chat/completions', json.dumps(body).encode(),
-                          {'Authorization': 'Bearer ' + key('GROQ_API_KEY'), 'Content-Type': 'application/json'}, 'Groq')
+        raw = request('https://api.openai.com/v1/chat/completions', json.dumps(body).encode(),
+                      {'Authorization': 'Bearer ' + key('OPENAI_API_KEY'), 'Content-Type': 'application/json'}, 'OpenAI')
         result = json.loads(raw)
+        if result['choices'][0]['finish_reason'] != 'stop' or result['choices'][0]['message'].get('refusal'):
+            raise ProviderError('The assistant could not complete that reply. Please try again.')
         return json.loads(result['choices'][0]['message']['content'])
     except (ValueError, KeyError, IndexError, TypeError):
         raise ProviderError('The assistant returned an incomplete answer. Please try again.') from None
@@ -106,12 +96,11 @@ def transcribe(audio, language='en-IN'):
         result = request('https://api.vachana.ai/stt/v3', body,
                          {'X-API-Key-ID': key('GNANI_STT_KEY'), 'Content-Type': content_type}, 'Gnani speech recognition')
         text = json.loads(result).get('transcript', '')
-    elif key('GROQ_API_KEY'):
-        fields = {'model': 'whisper-large-v3-turbo'}
-        if language != 'auto': fields['language'] = language[:2]
+    elif key('OPENAI_API_KEY'):
+        fields = {'model': os.environ.get('OPENAI_STT_MODEL', 'gpt-transcribe')}
         body, content_type = multipart(fields, audio, 'file')
-        result = request('https://api.groq.com/openai/v1/audio/transcriptions', body,
-                         {'Authorization': 'Bearer ' + key('GROQ_API_KEY'), 'Content-Type': content_type}, 'Groq speech recognition')
+        result = request('https://api.openai.com/v1/audio/transcriptions', body,
+                         {'Authorization': 'Bearer ' + key('OPENAI_API_KEY'), 'Content-Type': content_type}, 'OpenAI speech recognition')
         text = json.loads(result).get('text', '')
     else:
         raise ProviderError('Speech key is not set. Use browser dictation or type your message.')

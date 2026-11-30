@@ -8,7 +8,7 @@ let soundOn = localStorage.getItem('boli-sound') !== 'off';
 let recognition = null;
 let listening = false;
 let notified = new Set();
-let providerConfig = { groq: false, stt: false, tts: false };
+let providerConfig = { openai: false, stt: false, tts: false };
 let busy = false, speaking = false, recorder = null, recordingStarting = false;
 let speechVersion = 0, speechRequest = null;
 const replyPlayer = new AudioReplyPlayer();
@@ -253,7 +253,7 @@ async function openInvoice(id) {
 }
 function setupVoice() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { if (!providerConfig.stt && !providerConfig.groq) $('#micBtn').title = 'Set a speech key to use the microphone in this browser.'; return; }
+  if (!SpeechRecognition) { if (!providerConfig.stt && !providerConfig.openai) $('#micBtn').title = 'Set a speech key to use the microphone in this browser.'; return; }
   recognition = new SpeechRecognition();
   recognition.lang = 'en-IN'; recognition.interimResults = true; recognition.continuous = false;
   recognition.onstart = () => { listening = true; voiceState('Listening… tap the microphone to stop.'); };
@@ -269,7 +269,7 @@ async function toggleMic() {
   if (busy || recordingStarting) return;
   stopSpeaking();
   replyPlayer.unlock().catch(() => {});
-  if (!(providerConfig.stt || providerConfig.groq)) {
+  if (!(providerConfig.stt || providerConfig.openai)) {
     if (!recognition) { showResponse('No speech key is set and this browser has no dictation. You can type here.', true); return; }
     recognition.lang = $('#voiceLanguage').value === 'auto' ? 'en-IN' : $('#voiceLanguage').value;
     try { if (listening) recognition.stop(); else recognition.start(); } catch { voiceState('Tap the mic to try again.'); }
@@ -299,7 +299,7 @@ async function toggleMic() {
 }
 async function initializeAssistant() {
   providerConfig = await api('/api/config');
-  providerLabel.textContent = `${providerConfig.stt ? 'Gnani speech input' : providerConfig.groq ? 'Groq speech input' : 'Browser dictation'} · ${providerConfig.groq ? 'Groq conversation' : 'Built-in conversation'} · ${providerConfig.tts ? 'Gnani spoken replies' : 'Browser spoken replies'}`;
+  providerLabel.textContent = `${providerConfig.stt ? 'Gnani speech input' : providerConfig.openai ? 'OpenAI speech input' : 'Browser dictation'} · ${providerConfig.openai ? 'OpenAI conversation' : 'Built-in conversation'} · ${providerConfig.tts ? 'Gnani spoken replies' : 'Browser spoken replies'}`;
   const saved = await api(`/api/conversation?session_id=${encodeURIComponent(sessionId)}`);
   if (saved.history.length) saved.history.forEach(item => appendMessage(item.role === 'user' ? 'user' : 'assistant', item.content, item.invoice_id, false, item.language));
   else appendMessage('assistant', "Hi, I'm Boli. Tell me what happened in your shop. You can say, ‘I sold sugar for 200 rupees.’");
