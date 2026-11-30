@@ -8,6 +8,70 @@ let soundOn = localStorage.getItem('boli-sound') !== 'off';
 let recognition = null;
 let listening = false;
 let notified = new Set();
+let providerConfig = { groq: false, stt: false, tts: false };
+let busy = false, speaking = false, recorder = null, recordingStarting = false;
+let currentAudio = null, currentAudioUrl = null, cancelAudioWait = null, speechVersion = 0;
+const sessionId = localStorage.getItem('boli-session') || crypto.randomUUID();
+localStorage.setItem('boli-session', sessionId);
+const controls = document.createElement('div');
+controls.className = 'voice-controls';
+controls.innerHTML = `<label>Speak in <select id="voiceLanguage" aria-label="Voice language"><option value="en-IN">English</option><option value="hi-IN">Hindi / Hinglish</option></select></label><label class="handsfree"><input type="checkbox" id="handsFree"> Hands-free follow-ups</label><button type="button" id="newConversation" class="text-link">New conversation</button>`;
+$('#commandForm').before(controls);
+const thread = document.createElement('div');
+thread.id = 'conversation'; thread.className = 'conversation'; thread.setAttribute('role', 'log'); thread.setAttribute('aria-live', 'polite');
+controls.before(thread);
+const providerLabel = document.createElement('p'); providerLabel.id = 'providerLabel'; providerLabel.className = 'provider-label';
+$('.voice-card').append(providerLabel);
+
+function appendMessage(role, content, invoiceId = null, error = false) {
+  const message = document.createElement('div'); message.className = `chat-message ${role} ${error ? 'chat-error' : ''}`;
+  message.innerHTML = `<span class="chat-avatar">${role === 'user' ? 'You' : 'b.'}</span><div><small>${role === 'user' ? 'YOU' : 'BOLI'}</small><p>${safe(content)}</p>${invoiceId ? `<button class="invoice-chat-button" data-invoice="${Number(invoiceId)}">View invoice #${Number(invoiceId)}</button>` : ''}</div>`;
+  thread.append(message); thread.scrollTop = thread.scrollHeight;
+}
+function stopSpeaking() {
+  speechVersion++; speaking = false;
+  currentAudio?.pause(); currentAudio = null;
+  cancelAudioWait?.(); cancelAudioWait = null;
+  if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+  currentAudioUrl = null;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+function voiceState(message) {
+  $('#voiceHint').textContent = message;
+  $('#micBtn').classList.toggle('listening', listening);
+  $('#micBtn').setAttribute('aria-label', listening ? 'Stop recording and send' : 'Start voice command');
+  $('#commandForm button').disabled = busy;
+  $('#micBtn').disabled = busy || recordingStarting;
+}
+async function speak(message, followUp = false) {
+  stopSpeaking(); const version = speechVersion;
+  const after = () => {
+    if (version !== speechVersion) return;
+    speaking = false;
+    voiceState(followUp ? 'Your turn. Tap the mic or type your reply.' : 'Ready. Tell me what you need.');
+    if (followUp && $('#handsFree').checked && activePage === 'home' && !busy) toggleMic();
+  };
+  if (!soundOn) { after(); return; }
+  speaking = true; voiceState('Boli is speaking…');
+  if (providerConfig.tts) {
+    try {
+      const response = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.replace(/₹/g, 'rupees '), language: $('#voiceLanguage').value }) });
+      if (!response.ok) throw new Error((await response.json()).error);
+      const blob = await response.blob(); if (version !== speechVersion) return;
+      const url = URL.createObjectURL(blob); currentAudioUrl = url; const audio = new Audio(url); currentAudio = audio;
+      await new Promise((resolve, reject) => { cancelAudioWait = resolve; audio.onended = resolve; audio.onerror = reject; audio.play().catch(reject); });
+      URL.revokeObjectURL(url); if (version === speechVersion) { currentAudio = null; currentAudioUrl = null; cancelAudioWait = null; } after(); return;
+    } catch (error) {
+      if (version !== speechVersion) return;
+      providerLabel.textContent = `Gnani voice unavailable: ${error.message || 'playback failed'}. Using the browser voice.`;
+    }
+  }
+  if (version !== speechVersion) return;
+  if ('speechSynthesis' in window) {
+    const utterance = new SpeechSynthesisUtterance(message); utterance.lang = $('#voiceLanguage').value;
+    utterance.onend = after; utterance.onerror = after; speechSynthesis.speak(utterance);
+  } else after();
+}
 
 async function api(path, options = {}) {
   const response = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
@@ -24,30 +88,32 @@ function showResponse(message, isError = false) {
   box.hidden = false;
   box.className = `response ${isError ? 'error' : 'success'}`;
   box.textContent = message;
-  if (!isError && soundOn && 'speechSynthesis' in window) {
-    speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(message);
-    utterance.lang = 'en-IN';
-    utterance.rate = 1.02;
-    speechSynthesis.speak(utterance);
-  }
+  appendMessage('assistant', message, null, isError);
+  speak(message);
 }
 async function runCommand(text) {
   const command = text.trim();
-  if (!command) return;
-  $('#commandInput').value = command;
-  $('#voiceHint').textContent = 'Working on your request…';
+  if (!command || busy) return;
+  $('#response').hidden = true;
+  stopSpeaking(); busy = true;
+  appendMessage('user', command);
+  $('#commandInput').value = '';
+  voiceState('Thinking…');
+  let reply = null;
   try {
-    const result = await api('/api/command', { method: 'POST', body: JSON.stringify({ text: command }) });
-    showResponse(result.message);
-    $('#voiceHint').textContent = 'Done. What else can I help with?';
+    const result = await api('/api/chat', { method: 'POST', body: JSON.stringify({ text: command, session_id: sessionId, request_id: crypto.randomUUID() }) });
+    appendMessage('assistant', result.message, result.invoice_id, !!result.provider_error);
+    reply = result;
     await refresh();
-    if (result.invoice_id) openInvoice(result.invoice_id);
-    if (result.matches) { openPage('nearby'); $('#sellerSearch').value = result.matches[0]?.item || command.replace(/^(find|check) /i, ''); renderPartners(); }
-    if (result.summary) { openPage('reports'); $('#reportMonth').value = result.summary.month; renderReport(result.summary); }
+    if (result.page) openPage(result.page);
+    if (result.matches) { $('#sellerSearch').value = result.search || ''; renderPartners(); }
+    if (result.summary) { $('#reportMonth').value = result.summary.month; renderReport(result.summary); }
   } catch (error) {
-    showResponse(error.message, true);
-    $('#voiceHint').textContent = 'Try saying it another way, or use a quick action.';
+    appendMessage('assistant', error.message, null, true);
+    reply = { message: error.message, awaiting_reply: false };
+  } finally {
+    busy = false; voiceState('Ready for your next message.');
+    if (reply) speak(reply.message, reply.awaiting_reply);
   }
 }
 function openPage(page) {
@@ -68,8 +134,9 @@ function render() {
   const creditTotal = data.balances.reduce((sum, b) => sum + b.balance_paise, 0);
   const low = data.items.filter(i => i.stock <= i.low_at).length;
   const due = data.reminders.filter(r => r.due_at <= today).length;
-  $('#todaySales').textContent = rupees(todayTotal);
-  $('#todayOrders').textContent = `${todayInvoices.length} invoice${todayInvoices.length === 1 ? '' : 's'}`;
+  $('#todaySales').textContent = rupees(data.today_sales_paise ?? todayTotal);
+  const orderCount = data.today_invoice_count ?? todayInvoices.length;
+  $('#todayOrders').textContent = `${orderCount} invoice${orderCount === 1 ? '' : 's'}`;
   $('#totalCredit').textContent = rupees(creditTotal);
   $('#creditCustomers').textContent = `${data.balances.length} customer${data.balances.length === 1 ? '' : 's'}`;
   $('#itemCount').textContent = data.items.length;
@@ -109,6 +176,10 @@ async function loadReport() {
   catch (error) { showResponse(error.message, true); }
 }
 function renderReport(report) {
+  const previousInvoices = data.invoices;
+  data.invoices = report.invoices || [];
+  renderInvoices();
+  data.invoices = previousInvoices;
   $('#reportSales').textContent = rupees(report.sales_paise);
   $('#reportInvoices').textContent = report.invoice_count;
   $('#reportCredit').textContent = rupees(report.credit_sales_paise);
@@ -164,17 +235,56 @@ async function openInvoice(id) {
 }
 function setupVoice() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { $('#micBtn').classList.add('unsupported'); $('#micBtn').title = 'Speech recognition is unavailable here. Type or use Wispr Flow in the command field.'; return; }
+  if (!SpeechRecognition) { if (!providerConfig.stt && !providerConfig.groq) $('#micBtn').title = 'Set a speech key to use the microphone in this browser.'; return; }
   recognition = new SpeechRecognition();
   recognition.lang = 'en-IN'; recognition.interimResults = true; recognition.continuous = false;
-  recognition.onstart = () => { listening = true; $('#micBtn').classList.add('listening'); $('#voiceHint').textContent = 'Listening… speak a shop command.'; };
+  recognition.onstart = () => { listening = true; voiceState('Listening… tap the microphone to stop.'); };
   recognition.onresult = (event) => {
     const transcript = [...event.results].map(result => result[0].transcript).join(' ');
     $('#commandInput').value = transcript;
     if (event.results[event.results.length - 1].isFinal) runCommand(transcript);
   };
-  recognition.onerror = (event) => { $('#voiceHint').textContent = event.error === 'not-allowed' ? 'Microphone access is blocked. Allow it in your browser, or type a command.' : 'Could not hear that. Try again or type a command.'; };
+  recognition.onerror = (event) => { voiceState(event.error === 'not-allowed' ? 'Microphone access is blocked. Allow it in your browser, or type a message.' : 'Could not hear that. Try again or type a message.'); };
   recognition.onend = () => { listening = false; $('#micBtn').classList.remove('listening'); };
+}
+async function toggleMic() {
+  if (busy || recordingStarting) return;
+  stopSpeaking();
+  if (!(providerConfig.stt || providerConfig.groq)) {
+    if (!recognition) { showResponse('No speech key is set and this browser has no dictation. You can type here.', true); return; }
+    recognition.lang = $('#voiceLanguage').value;
+    try { if (listening) recognition.stop(); else recognition.start(); } catch { voiceState('Tap the mic to try again.'); }
+    return;
+  }
+  if (listening && recorder) {
+    listening = false; busy = true; const captured = recorder; recorder = null;
+    voiceState('Transcribing your message…');
+    try {
+      const wav = await captured.stop();
+      const response = await fetch(`/api/transcribe?language=${encodeURIComponent($('#voiceLanguage').value)}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error);
+      busy = false; await runCommand(result.text);
+    } catch (error) { busy = false; showResponse(error.message, true); }
+    finally { busy = false; if (!speaking) voiceState('Ready. Tap the mic to speak.'); }
+    return;
+  }
+  recordingStarting = true; voiceState('Opening microphone…');
+  const candidate = new WavRecorder();
+  try {
+    await candidate.start(() => { if (listening && recorder === candidate) toggleMic(); });
+    recorder = candidate; listening = true;
+    voiceState('Listening… pause when finished, or tap the microphone to send.');
+  } catch (error) {
+    showResponse(error.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it in your browser and try again.' : 'The microphone could not start. Use Chrome or Edge on localhost or HTTPS, or type your message.', true);
+  } finally { recordingStarting = false; $('#micBtn').disabled = busy; }
+}
+async function initializeAssistant() {
+  providerConfig = await api('/api/config');
+  providerLabel.textContent = `${providerConfig.stt ? 'Gnani speech input' : providerConfig.groq ? 'Groq speech input' : 'Browser dictation'} · ${providerConfig.groq ? 'Groq conversation' : 'Built-in conversation'} · ${providerConfig.tts ? 'Gnani spoken replies' : 'Browser spoken replies'}`;
+  const saved = await api(`/api/conversation?session_id=${encodeURIComponent(sessionId)}`);
+  if (saved.history.length) saved.history.forEach(item => appendMessage(item.role === 'user' ? 'user' : 'assistant', item.content, item.invoice_id));
+  else appendMessage('assistant', "Hi, I'm Boli. Tell me what happened in your shop. You can say, ‘I sold sugar for 200 rupees.’");
+  setupVoice();
 }
 function checkAlerts() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -194,9 +304,10 @@ $('#actionForm').addEventListener('submit', submitForm);
 $('#itemSearch').addEventListener('input', renderInventory);
 $('#sellerSearch').addEventListener('input', renderPartners);
 $('#reportMonth').addEventListener('change', loadReport);
-$('#micBtn').addEventListener('click', () => { if (!recognition) { $('#commandInput').focus(); return; } if (listening) recognition.stop(); else recognition.start(); });
+$('#micBtn').addEventListener('click', toggleMic);
 $('#topMicBtn').addEventListener('click', () => { openPage('home'); $('#micBtn').click(); });
-$('#soundBtn').addEventListener('click', () => { soundOn = !soundOn; localStorage.setItem('boli-sound', soundOn ? 'on' : 'off'); $('#soundBtn').classList.toggle('muted-sound', !soundOn); if (!soundOn) speechSynthesis.cancel(); });
+$('#soundBtn').addEventListener('click', () => { soundOn = !soundOn; localStorage.setItem('boli-sound', soundOn ? 'on' : 'off'); $('#soundBtn').classList.toggle('muted-sound', !soundOn); $('#soundBtn').setAttribute('aria-pressed', String(soundOn)); if (!soundOn) stopSpeaking(); });
+$('#newConversation').addEventListener('click', () => { stopSpeaking(); localStorage.removeItem('boli-session'); location.reload(); });
 $('#closeDialog').addEventListener('click', () => $('#formDialog').close());
 $('#cancelDialog').addEventListener('click', () => $('#formDialog').close());
 $('#closeInvoice').addEventListener('click', () => $('#invoiceDialog').close());
@@ -208,5 +319,7 @@ $('#todayLabel').textContent = today.toLocaleDateString('en-IN', { weekday: 'sho
 $('#dateCardDay').textContent = today.getDate();
 $('#dateCardMonth').textContent = today.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 $('#soundBtn').classList.toggle('muted-sound', !soundOn);
-setupVoice(); refresh().catch(error => showResponse(`Could not load your shop: ${error.message}`, true));
+initializeAssistant().catch(error => showResponse(`Assistant could not connect: ${error.message}`, true));
+refresh().catch(error => showResponse(`Could not load your shop: ${error.message}`, true));
 setInterval(() => refresh().catch(() => {}), 60_000);
+window.addEventListener('resize', () => { thread.scrollTop = thread.scrollHeight; });

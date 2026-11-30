@@ -7,7 +7,12 @@ services:
       PORT: "3000"
       DATA_DIR: /app/data
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GNANI_STT_KEY: ${GNANI_STT_KEY:-}
+      GNANI_TTS_KEY: ${GNANI_TTS_KEY:-}
+      GNANI_STT_MODEL: ${GNANI_STT_MODEL:-prisma-v3.0}
+      GNANI_TTS_MODEL: ${GNANI_TTS_MODEL:-timbre-v2.5}
+      GNANI_TTS_VOICE: ${GNANI_TTS_VOICE:-Kaveri}
     volumes:
       - shop_data:/app/data
     restart: unless-stopped

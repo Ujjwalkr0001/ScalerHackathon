@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import server
+import assistant
 
 
 class ShopTests(unittest.TestCase):
@@ -69,6 +70,63 @@ class ShopTests(unittest.TestCase):
             quote = next(p for p in snapshot["partners"] if p["seller"] == "Nearby Shop")
             self.assertEqual(quote["price_paise"], 4300)
             self.assertEqual(server.summary(db, "2026-12")["invoice_count"], 0)
+
+    def chat(self, text, request_id=None, session_id='test-session'):
+        return assistant.respond({'text': text, 'session_id': session_id,
+                                  **({'request_id': request_id} if request_id else {})}, server)
+
+    def test_amount_sale_asks_quantity_then_records_actual_total(self):
+        first = self.chat('I sold sugar for 200')
+        self.assertTrue(first['awaiting_reply'])
+        self.assertIn('How many kg', first['message'])
+        with server.connect() as db:
+            self.assertEqual(server.item_for(db, 'Sugar')['stock'], 18)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM invoices').fetchone()[0], 0)
+        final = self.chat('2 kg', 'same-request')
+        self.assertFalse(final['awaiting_reply'])
+        self.assertIn('200.00', final['message'])
+        self.assertEqual(self.chat('2 kg', 'same-request')['invoice_id'], final['invoice_id'])
+        with server.connect() as db:
+            self.assertEqual(server.item_for(db, 'Sugar')['stock'], 16)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM invoices').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT total_paise FROM invoices').fetchone()[0], 20000)
+            self.assertEqual(server.item_for(db, 'Sugar')['price_paise'], 4600)
+
+    def test_credit_followups_do_not_lose_amount_or_customer(self):
+        self.chat('I sold sugar for 200 on credit')
+        middle = self.chat('2 kg')
+        self.assertIn('customer', middle['message'])
+        final = self.chat('Ramesh')
+        self.assertFalse(final['awaiting_reply'])
+        with server.connect() as db:
+            self.assertEqual(server.state(db)['balances'][0]['balance_paise'], 20000)
+        result = self.chat('Ramesh paid 75')
+        self.assertIn('125.00', result['message'])
+
+    def test_cancel_and_sessions_keep_drafts_isolated(self):
+        self.chat('I sold sugar for 200')
+        self.chat('Hello', session_id='other-session')
+        result = self.chat('cancel')
+        self.assertFalse(result['awaiting_reply'])
+        with server.connect() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM invoices').fetchone()[0], 0)
+
+    def test_ai_questions_use_live_snapshot_and_dont_mutate(self):
+        with patch.object(assistant.services, 'groq', return_value={'kind': 'chat', 'message': 'You have 18 kg of sugar.'}) as model:
+            self.chat('How much sugar is left?')
+            self.assertIn('Sugar', model.call_args[0][0][0]['content'])
+        with server.connect() as db:
+            self.assertEqual(server.item_for(db, 'Sugar')['stock'], 18)
+
+    def test_key_free_sale_and_failed_provider_schema_retry(self):
+        with patch.dict('services.os.environ', {'GROQ_API_KEY': '', 'GNANI_STT_KEY': '', 'GNANI_TTS_KEY': ''}), patch.object(assistant.services, 'groq') as model:
+            self.chat('I sold sugar for 200')
+            self.chat('2 kg, paid in cash')
+            model.assert_not_called()
+        response = {'choices': [{'message': {'content': json.dumps({'kind': 'chat', 'message': 'Hello'})}}]}
+        with patch.dict('services.os.environ', {'GROQ_API_KEY': 'test-only'}), patch.object(assistant.services, 'request', side_effect=[assistant.services.ProviderError('Invalid schema output', code='json_validate_failed'), json.dumps(response).encode()]) as provider:
+            assistant.services.groq([{'role': 'user', 'content': 'Hello'}], schema=assistant.INTENT_SCHEMA)
+            self.assertEqual(provider.call_count, 2)
 
 
 if __name__ == "__main__":

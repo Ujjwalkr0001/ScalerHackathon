@@ -6,6 +6,7 @@ import math
 import os
 import re
 import sqlite3
+import sys
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -15,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
+import services
+from assistant import respond
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DATA_DIR", ROOT / "data"))
@@ -106,6 +109,13 @@ def init_db():
           id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, kind TEXT NOT NULL,
           detail TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS conversations (
+          id TEXT PRIMARY KEY, history TEXT NOT NULL DEFAULT '[]', pending TEXT
+        );
+        CREATE TABLE IF NOT EXISTS chat_requests (
+          session_id TEXT NOT NULL, request_id TEXT NOT NULL, response TEXT NOT NULL,
+          PRIMARY KEY(session_id,request_id)
+        );
         """)
         if db.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0:
             db.executemany("INSERT INTO items(name,unit,price_paise,stock,low_at) VALUES(?,?,?,?,?)", [
@@ -175,6 +185,8 @@ def act(db, kind, payload):
             if qty > item["stock"] + 0.00001:
                 raise AppError(f"Only {item['stock']:g} {item['unit']} of {item['name']} left. Check nearby sellers.")
             total = int((Decimal(str(qty)) * item["price_paise"]).quantize(Decimal("1")))
+            if entry.get('total') is not None:
+                total = money(entry['total'])
             lines.append((item, qty, total))
         # Repeated items in one order must not exceed the available stock.
         totals = {}
@@ -195,7 +207,8 @@ def act(db, kind, payload):
         for item, qty, total in lines:
             db.execute("UPDATE items SET stock=stock-? WHERE id=?", (qty, item["id"]))
             db.execute("INSERT INTO invoice_lines(invoice_id,item_id,item_name,quantity,unit,price_paise,total_paise) VALUES(?,?,?,?,?,?,?)",
-                       (invoice_id, item["id"], item["name"], qty, item["unit"], item["price_paise"], total))
+                       (invoice_id, item["id"], item["name"], qty, item["unit"],
+                        round(total / qty) if total != round(qty * item['price_paise']) else item['price_paise'], total))
         log(db, "sale", f"Invoice #{invoice_id} · {customer} · ₹{grand_total / 100:,.2f}")
         return {"message": f"Invoice #{invoice_id} ready for {customer}. Total ₹{grand_total / 100:,.2f}. " +
                 ("Added to their credit balance." if payment == "credit" else "Stock updated."), "invoice_id": invoice_id}
@@ -323,44 +336,11 @@ def parse_command(text):
 
 
 def interpret_command(text):
-    """Use deterministic commands first; an optional Groq key adds flexible phrasing."""
-    try:
-        return parse_command(text)
-    except AppError as original_error:
-        key = os.environ.get("GROQ_API_KEY", "").strip()
-        if not key:
-            raise original_error
+    # Compatibility for callers of the original command endpoint.
+    from assistant import interpret
     with connect() as db:
-        items = [r["name"] for r in db.execute("SELECT name FROM items ORDER BY name")]
-    prompt = (
-        "You convert a shopkeeper's spoken command in English, Hindi, or Hinglish to one JSON object. "
-        "Output only JSON with keys kind and payload. Allowed kinds: sale, item, restock, price, "
-        "payment, reminder, find, summary. For sale payload use customer, payment (paid or credit), "
-        "items array of {name,quantity}, and due_date YYYY-MM-DD for credit. For item use name, "
-        "unit, price in rupees, stock. For restock use name,quantity. For price use name,price. "
-        "For payment use customer,amount. For reminder use text,due_at YYYY-MM-DD,customer optional. "
-        "For find use item. For summary use month YYYY-MM. Never invent quantities, prices, "
-        "or payment status; if missing use kind=unknown with an empty payload. "
-        "Match item names to the inventory when possible. "
-        f"Today is {shop_today().isoformat()}. Inventory names: {', '.join(items)}."
-    )
-    body = json.dumps({"model": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
-                       "messages": [{"role": "system", "content": prompt},
-                                    {"role": "user", "content": text}],
-                       "response_format": {"type": "json_object"}, "temperature": 0.1})
-    request = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions",
-                                     data=body.encode("utf-8"), method="POST",
-                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            result = json.load(response)
-        parsed = json.loads(result["choices"][0]["message"]["content"])
-        kind, payload = parsed.get("kind"), parsed.get("payload")
-        if kind not in {"sale", "item", "restock", "price", "payment", "reminder", "find", "summary"} or not isinstance(payload, dict):
-            raise AppError("Please include the item, quantity, and other details needed for that command.")
-        return kind, payload
-    except (urllib.error.URLError, TimeoutError, KeyError, ValueError, TypeError):
-        raise AppError("The AI language service is unavailable. Try a sample command or a quick action.")
+        parsed = interpret(text, [], None, state(db), sys.modules[__name__])
+    return parsed.get('kind'), parsed.get('payload', {})
 
 
 def summary(db, month):
@@ -381,7 +361,8 @@ def summary(db, month):
                      (start.isoformat(), end.isoformat())).fetchall()
     return {"month": month, "invoice_count": len(rows), "sales_paise": sales,
             "credit_sales_paise": credit, "payments_paise": payments,
-            "collected_paise": sales - credit + payments, "top_items": [dict(r) for r in top]}
+            "collected_paise": sales - credit + payments, "top_items": [dict(r) for r in top],
+            "invoices": [dict(r) for r in rows[:30]]}
 
 
 def state(db):
@@ -394,7 +375,9 @@ def state(db):
     reminders = [dict(r) for r in db.execute("SELECT * FROM reminders WHERE done=0 ORDER BY due_at,id")]
     partners = [dict(r) for r in db.execute("SELECT * FROM partners ORDER BY item,price_paise")]
     activity = [dict(r) for r in db.execute("SELECT * FROM activity ORDER BY id DESC LIMIT 12")]
+    today = db.execute('SELECT COALESCE(SUM(total_paise),0) AS total, COUNT(*) AS count FROM invoices WHERE created_at LIKE ?', (shop_today().isoformat() + '%',)).fetchone()
     return {"items": items, "invoices": invoices, "balances": balances,
+            'today_sales_paise': today['total'], 'today_invoice_count': today['count'],
             "reminders": reminders, "partners": partners, "activity": activity,
             "summary": summary(db, shop_today().strftime("%Y-%m"))}
 
@@ -415,6 +398,13 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/api/state":
                 with connect() as db:
                     return self.send_json(state(db))
+            if parsed.path == '/api/config':
+                return self.send_json(services.configured())
+            if parsed.path == '/api/conversation':
+                session_id = parse_qs(parsed.query).get('session_id', [''])[0]
+                with connect() as db:
+                    row = db.execute('SELECT history FROM conversations WHERE id=?', (session_id,)).fetchone()
+                return self.send_json({'history': json.loads(row['history']) if row else []})
             if parsed.path == "/api/summary":
                 month = parse_qs(parsed.query).get("month", [shop_today().strftime("%Y-%m")])[0]
                 with connect() as db:
@@ -427,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "Invoice not found."}, 404)
                     lines = [dict(r) for r in db.execute("SELECT * FROM invoice_lines WHERE invoice_id=?", (invoice_id,))]
                     return self.send_json({"invoice": dict(invoice), "lines": lines})
-            if parsed.path in ("/", "/index.html", "/app.js", "/style.css", "/favicon.svg"):
+            if parsed.path in ("/", "/index.html", "/app.js", "/voice.js", "/recorder-worklet.js", "/style.css", "/favicon.svg"):
                 name = "index.html" if parsed.path == "/" else parsed.path.lstrip("/")
                 target = ROOT / "web" / name
                 data = target.read_bytes()
@@ -444,11 +434,26 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length > 100_000:
+            if self.path.startswith('/api/transcribe'):
+                if not 1000 < length <= 3_000_000:
+                    raise AppError('Record a voice message up to 25 seconds long.')
+                language = parse_qs(urlparse(self.path).query).get('language', ['en-IN'])[0]
+                return self.send_json({'text': services.transcribe(self.rfile.read(length), language)})
+            if length > 100_000 or length < 1:
                 raise AppError("Request is too large.")
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
                 raise AppError("Expected an object.")
+            if self.path == '/api/chat':
+                return self.send_json(respond(payload, sys.modules[__name__]))
+            if self.path == '/api/speak':
+                audio = services.synthesize(clean(payload.get('text'), 'Speech text', 1200), payload.get('language', 'en-IN'))
+                self.send_response(200)
+                self.send_header('Content-Type', 'audio/wav')
+                self.send_header('Content-Length', str(len(audio)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                return self.wfile.write(audio)
             if self.path == "/api/command":
                 kind, values = interpret_command(payload.get("text"))
                 if kind == "summary":
@@ -468,9 +473,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self.send_json({"error": "Not found."}, 404)
             with connect() as db:
+                db.execute('BEGIN IMMEDIATE')
                 result = act(db, kind, payload)
             self.send_json(result)
-        except (AppError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        except (AppError, services.ProviderError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as exc:
             self.send_json({"error": str(exc)}, 400)
 
 

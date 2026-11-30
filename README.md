@@ -1,6 +1,6 @@
 # Boli Khata
 
-A voice-first shop ledger for the **Small business** track of Scaler × Wispr Flow's *India Runs on Voice* hackathon. It uses the browser's microphone and speech features, with a text field that also works with Wispr Flow dictation. The core app requires no API key or external service.
+A conversational shop assistant for the **Small business** track of Scaler × Wispr Flow's *India Runs on Voice* hackathon. Speak into the microphone: Gnani transcribes, Groq understands the conversation, the app updates SQLite, and Gnani speaks a confirmation. Inventory, credit book, nearby sellers, reminders, and reports also have their own screens.
 
 ## Run with Docker
 
@@ -10,11 +10,22 @@ docker compose up --build
 
 Open **http://localhost:3000**. Docker publishes port 3000 and stores SQLite data in the `shop_data` volume. The screen opens with sample inventory and sample nearby seller quotes. Sales, credit and reports start empty so the demo's accounting is honest.
 
-You can also run `python server.py` with Python 3.10 or newer. No packages need to be installed.
+You can also run `python server.py` with Python 3.10 or newer. The server reads an optional local `.env` automatically. On Windows, install `tzdata` if Python cannot find the Asia/Kolkata time zone.
 
 ## Try it
 
-Tap the microphone in a browser that supports Web Speech Recognition, or type one of these commands:
+Tap the microphone, speak, then pause or tap again to send. The app records up to 25 seconds of mono WAV. Choose English or Hindi/Hinglish. Enable **Hands-free follow-ups** to answer a follow-up question without tapping the mic again. You can also type or use Wispr Flow in the message field.
+
+Example conversation:
+
+> You: I sold sugar for 200 rupees.  
+> Boli: Got it, ₹200.00 of Sugar. How many kg did you sell?  
+> You: 2 kg, paid in cash.  
+> Boli: Okay, I've recorded the sale for ₹200.00 and updated your stock. Invoice #1 is ready.
+
+The app asks for quantity because a rupee amount alone does not tell it how much stock was sold. It keeps the stated sale amount, uses the actual quantity to reduce stock, and leaves the inventory's general selling price unchanged. For credit it asks for a customer name. Say `cancel` to discard a pending action.
+
+Other examples:
 
 - `Sell 2 kg sugar to Ramesh on credit`
 - `Sell 1 packet milk to Asha paid`
@@ -25,8 +36,10 @@ Tap the microphone in a browser that supports Web Speech Recognition, or type on
 - `Remind me tomorrow to call Ramesh`
 - `Find sugar nearby`
 - `Monthly summary`
+- `How much sugar do I have left?`
+- `Cheeni ka rate 54 rupees kar do`
 
-The **Quick actions** forms cover the same workflows, including invoices with several items. The app reads replies aloud when the browser supports speech synthesis; the speaker icon turns this off.
+The **Quick actions** forms cover the same workflows, including invoices with several items. The conversation stays visible; an invoice appears as a button in the conversation. The speaker button turns spoken replies off. Conversation history and pending details survive a refresh, and requests have identifiers to prevent a retried message from recording a sale twice.
 
 ## What it does
 
@@ -39,9 +52,11 @@ The **Quick actions** forms cover the same workflows, including invoices with se
 
 ## Voice and data notes
 
-Speech recognition availability depends on the browser and its microphone permission. English (`en-IN`) command patterns are supported. If recognition is missing, type commands or use Wispr Flow to dictate into the command field. No microphone audio is stored by this app. The browser may use its own speech service for transcription.
+Copy `.env.example` to `.env` and set `GROQ_API_KEY`, `GNANI_STT_KEY`, and `GNANI_TTS_KEY` to enable the full conversation and voice path. The local `.env` is ignored by Git and excluded from the Docker build. Docker Compose passes keys into the container; Python reads `.env` when run directly. The browser receives no API keys. A deployment without `.env` still starts: core command patterns, all ledger screens and forms, and browser speech where available continue working.
 
-For broader natural language commands, set `GROQ_API_KEY` in your environment or in a local `.env` before running Docker Compose. The app first tries its built-in patterns and calls Groq only when those do not match. The key stays on the server and is never sent to the browser. The optional integration uses [Groq's Chat Completions JSON mode](https://console.groq.com/docs/structured-outputs). The app remains fully usable without it. The Gnani keys are not needed because speech input and output use browser APIs.
+The assistant uses [Groq structured outputs](https://console.groq.com/docs/structured-outputs), with `openai/gpt-oss-120b` by default. [Gnani STT](https://docs.gnani.ai/api/STT/speech-to-text) uses Prisma v3.0; [Gnani TTS](https://docs.gnani.ai/api/TTS/tts-inference) uses Timbre v2.5. The sample environment lists the model and voice overrides. If only Groq is set, recorded audio uses Groq Whisper. If Gnani TTS is unavailable, the app shows the error and uses the browser voice. A rejected or expired key is shown clearly.
+
+Microphone recording needs permission and a secure context (localhost or HTTPS). Voice audio is sent to the configured speech provider for transcription; chat history and the shop snapshot are sent to Groq when flexible interpretation is needed. This app does not save audio files. Records and conversation history are stored in SQLite. Stock and customer balance answers come from the database, and the AI never directly writes to it.
 
 The SQLite file is local to this deployment. For a real multi-shop rollout, add accounts, access controls, and a shared quote service. Demo quotes are stored in each app instance; sellers do not receive automatic messages.
 
@@ -51,4 +66,4 @@ The SQLite file is local to this deployment. For a real multi-shop rollout, add 
 python -m unittest discover -s tests -v
 ```
 
-The tests cover sale and stock changes, invoice creation, credit repayment, price updates, reminders, nearby quotes, and the monthly report.
+The tests cover sale and stock changes, invoice creation, amount-only sale clarification, credit follow-ups and repayment, duplicate requests, separate conversations, cancellation, price updates, reminders, nearby quotes, and the monthly report. Browser QA also checks the microphone recording path and spoken replies with a generated test recording; manual microphone quality depends on the device and room noise.
