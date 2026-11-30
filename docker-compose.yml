@@ -1,0 +1,16 @@
+services:
+  boli-khata:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      DATA_DIR: /app/data
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+    volumes:
+      - shop_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  shop_data:

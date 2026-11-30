@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101d2c">
+  <meta name="description" content="A voice-first stock and credit ledger for a neighbourhood shop.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Boli Khata · Speak. Sell. Stay on top.</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">b<span class="brand-dot">.</span></span><span>Boli Khata<small>YOUR SHOP, IN YOUR VOICE</small></span></div>
+      <div class="shop-tag"><span class="shop-avatar">क</span><span><strong>My Kirana</strong><small>Local workspace</small></span></div>
+      <nav aria-label="Main navigation">
+        <button class="nav-link active" data-page="home"><span>◫</span> Overview</button>
+        <button class="nav-link" data-page="inventory"><span>▦</span> Inventory</button>
+        <button class="nav-link" data-page="credit"><span>◷</span> Credit book</button>
+        <button class="nav-link" data-page="nearby"><span>⌁</span> Nearby sellers</button>
+        <button class="nav-link" data-page="reminders"><span>◉</span> Reminders</button>
+        <button class="nav-link" data-page="reports"><span>▥</span> Reports</button>
+      </nav>
+      <div class="sidebar-foot"><span class="online-dot"></span> Works without API keys<small>Your records stay in this app's database.</small></div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar"><button id="menuBtn" class="icon-button menu-button" aria-label="Open menu">☰</button><div class="breadcrumb">SHOP DESK <span>/</span> <b id="pageTitle">Overview</b></div><div class="top-actions"><span id="todayLabel"></span><button id="topMicBtn" class="top-mic" aria-label="Speak a command">🎙 <span>Speak</span></button><button id="soundBtn" class="icon-button" title="Toggle spoken replies" aria-label="Toggle spoken replies">◖))</button><span class="profile">SK</span></div></header>
+      <main>
+        <section class="page active" id="homePage">
+          <div class="welcome-row"><div><p class="eyebrow">GOOD DAY, SHOPKEEPER</p><h1>Your shop, one<br><em>conversation</em> away.</h1><p class="intro">Sell, update stock, and keep track of payments by speaking naturally.</p></div><div class="date-card"><span>✦</span><strong id="dateCardDay">--</strong><small id="dateCardMonth">--</small></div></div>
+          <section class="voice-card" aria-labelledby="voiceHeading"><div class="voice-copy"><div class="voice-label"><span class="pulse-dot"></span> VOICE ASSISTANT <span class="beta">READY TO HELP</span></div><h2 id="voiceHeading">What would you like to do?</h2><p id="voiceHint">Tap the microphone and speak, or type a command below.</p></div><button id="micBtn" class="mic-button" aria-label="Start voice command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg></button><form id="commandForm" class="command-form"><input id="commandInput" autocomplete="off" placeholder="e.g. Sell 2 kg sugar to Ramesh on credit" aria-label="Type a shop command"><button type="submit">Send <span>↵</span></button></form><div class="suggestions"><span>TRY SAYING</span><button data-command="Sell 2 kg sugar to Ramesh on credit">“Sell 2 kg sugar to Ramesh on credit”</button><button data-command="Set sugar price to 52">“Set sugar price to 52”</button><button data-command="Find sugar nearby">“Find sugar nearby”</button></div></section>
+          <div id="response" class="response" role="status" aria-live="polite" hidden></div>
+          <div class="stats-grid"><div class="stat-card"><span class="stat-icon purple">▤</span><small>TODAY'S SALES</small><strong id="todaySales">₹0</strong><span id="todayOrders">0 invoices</span></div><div class="stat-card"><span class="stat-icon orange">▧</span><small>CREDIT TO COLLECT</small><strong id="totalCredit">₹0</strong><span id="creditCustomers">0 customers</span></div><div class="stat-card"><span class="stat-icon blue">▦</span><small>ITEMS IN STOCK</small><strong id="itemCount">0</strong><span id="lowCount">0 running low</span></div><div class="stat-card"><span class="stat-icon green">◷</span><small>REMINDERS DUE</small><strong id="dueCount">0</strong><span>Needs your attention</span></div></div>
+          <div class="two-col"><section class="panel"><div class="panel-head"><div><p class="eyebrow">RECENT ACTIVITY</p><h3>What happened</h3></div><button class="text-link" data-page="inventory">View inventory</button></div><div id="activityList" class="activity-list"></div></section><section class="panel"><div class="panel-head"><div><p class="eyebrow">QUICK ACTIONS</p><h3>Get things done</h3></div></div><div class="quick-grid"><button data-form="sale"><span>▤</span><strong>New sale</strong><small>Make an invoice</small></button><button data-form="item"><span>＋</span><strong>Add item</strong><small>Grow your stock</small></button><button data-form="reminder"><span>◷</span><strong>Reminder</strong><small>Remember a task</small></button><button data-form="price"><span>₹</span><strong>Change price</strong><small>Update a rate</small></button></div></section></div>
+        </section>
+
+        <section class="page" id="inventoryPage"><div class="section-header"><div><p class="eyebrow">YOUR SHELVES</p><h1>Inventory</h1><p>Live stock and selling prices, updated with every sale.</p></div><button class="primary-button" data-form="item">+ Add item</button></div><div class="panel"><div class="toolbar"><input id="itemSearch" placeholder="Search inventory" aria-label="Search inventory"><span id="inventoryCount"></span></div><div class="table-wrap"><table><thead><tr><th>ITEM</th><th>PRICE</th><th>AVAILABLE</th><th>STATUS</th><th></th></tr></thead><tbody id="inventoryRows"></tbody></table></div></div></section>
+        <section class="page" id="creditPage"><div class="section-header"><div><p class="eyebrow">UDHAAR, MADE SIMPLE</p><h1>Credit book</h1><p>See who owes what and record a payment in seconds.</p></div><button class="primary-button" data-form="payment">+ Record payment</button></div><div class="credit-summary"><span>OUTSTANDING BALANCE</span><strong id="creditHero">₹0</strong><small>Across <b id="creditHeroCount">0 customers</b></small></div><div class="panel"><div class="panel-head"><h3>Customer balances</h3></div><div id="balanceList"></div></div></section>
+        <section class="page" id="nearbyPage"><div class="section-header"><div><p class="eyebrow">NEIGHBOURHOOD NETWORK</p><h1>Nearby sellers</h1><p>Compare saved offers when your shelf runs out. Call a seller to confirm availability.</p></div><button class="primary-button" data-form="partner">+ Add seller quote</button></div><div class="demo-note">These are sample quotes for the demo. Add or update quotes from sellers you know; prices are not live.</div><div class="panel"><div class="toolbar"><input id="sellerSearch" placeholder="Search an item or seller" aria-label="Search seller quotes"><span id="sellerCount"></span></div><div id="partnerList" class="partner-list"></div></div></section>
+        <section class="page" id="remindersPage"><div class="section-header"><div><p class="eyebrow">DON'T MISS A THING</p><h1>Reminders</h1><p>Leave yourself a note by voice and see what is due.</p></div><button class="primary-button" data-form="reminder">+ New reminder</button></div><div class="panel"><div class="panel-head"><h3>Open reminders</h3><button id="notifyBtn" class="text-link">Enable browser alerts</button></div><div id="reminderList"></div></div></section>
+        <section class="page" id="reportsPage"><div class="section-header"><div><p class="eyebrow">KNOW YOUR MONTH</p><h1>Monthly report</h1><p>A clear view of sales, credit, collections and top items.</p></div><input type="month" id="reportMonth" aria-label="Report month"></div><div class="report-grid"><div class="report-card"><small>TOTAL SALES</small><strong id="reportSales">₹0</strong></div><div class="report-card"><small>INVOICES MADE</small><strong id="reportInvoices">0</strong></div><div class="report-card"><small>SOLD ON CREDIT</small><strong id="reportCredit">₹0</strong></div><div class="report-card"><small>CASH COLLECTED</small><strong id="reportCollected">₹0</strong></div></div><div class="panel"><div class="panel-head"><h3>Top selling items</h3></div><div id="topItems"></div></div><div class="panel report-invoices"><div class="panel-head"><h3>Recent invoices</h3></div><div id="invoiceList"></div></div></section>
+      </main>
+    </div>
+  </div>
+  <dialog id="formDialog"><form id="actionForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow">QUICK ACTION</p><h2 id="dialogTitle">New sale</h2></div><button type="button" id="closeDialog" aria-label="Close">×</button></div><div id="formFields"></div><div class="dialog-actions"><button type="button" id="cancelDialog" class="secondary-button">Cancel</button><button class="primary-button" type="submit" id="submitAction">Save</button></div></form></dialog>
+  <dialog id="invoiceDialog"><div class="invoice-sheet"><div class="dialog-head"><div><p class="eyebrow">BOLI KHATA</p><h2>Invoice <span id="invoiceNumber"></span></h2></div><button id="closeInvoice" aria-label="Close">×</button></div><div id="invoiceContent"></div><div class="dialog-actions"><button id="printInvoice" class="primary-button">Print invoice</button></div></div></dialog>
+  <script src="/app.js"></script>
+</body>
+</html>
