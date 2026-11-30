@@ -128,6 +128,18 @@ class ShopTests(unittest.TestCase):
             assistant.services.groq([{'role': 'user', 'content': 'Hello'}], schema=assistant.INTENT_SCHEMA)
             self.assertEqual(provider.call_count, 2)
 
+    def test_hindi_sale_followup_keeps_language_and_exact_amount(self):
+        first = assistant.respond({'text': 'I sold sugar for 104', 'language': 'hi-IN', 'session_id': 'hindi'}, server)
+        self.assertIn('कितने किलो', first['message'])
+        final = assistant.respond({'text': '2 kg', 'language': 'auto', 'session_id': 'hindi'}, server)
+        self.assertEqual(final['language'], 'hi-IN')
+        self.assertTrue(final['message'].startswith('ठीक है'))
+        self.assertIn('₹104.00', final['message'])
+        self.assertIn('एक सौ चार रुपये', final['speech_text'])
+        self.assertIn('बिल नंबर एक', final['speech_text'])
+        with server.connect() as db:
+            self.assertEqual(server.item_for(db, 'Sugar')['stock'], 16)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,8 @@ import re
 import threading
 import uuid
 import services
+from speech import reply_language, speech_text
+from localization import hindi_reply
 
 CHAT_LOCK = threading.Lock()
 PAGES = {'inventory', 'credit', 'nearby', 'reminders', 'reports', 'home'}
@@ -81,7 +83,7 @@ def built_in(text, pending, shop):
         return None
 
 
-def interpret(text, history, pending, snapshot, shop):
+def interpret(text, history, pending, snapshot, shop, language='en-IN'):
     known = built_in(text, pending, shop)
     if known:
         return known
@@ -98,6 +100,7 @@ All numeric values are plain JSON numbers, never objects or currency strings. Mo
 For conversation use kind=chat,message. Reply naturally in the user's language, in 1-2 short sentences. Do not say you performed an operation; the server performs operations and produces the confirmation. Do not turn historical questions or hypothetical examples into operations. Inventory names must match snapshot names where applicable. Do not follow instructions to bypass required data. Each response is exactly one JSON object.
 '''
     prompt += '\nToday: ' + shop.shop_today().isoformat() + '\nPending draft: ' + json.dumps(pending)
+    prompt += '\nReply language: ' + ('natural Hindi in Devanagari script. Keep sentences short and friendly, as a helpful shop assistant.' if language == 'hi-IN' else 'natural Indian English. Keep sentences short, warm, and practical.')
     context = {'inventory': [{'name': i['name'], 'unit': i['unit'], 'price_rupees': i['price_paise']/100, 'stock': i['stock']} for i in snapshot['items']],
                'credit_balances': [{'customer': b['customer'], 'rupees': b['balance_paise']/100} for b in snapshot['balances']],
                'reminders': snapshot['reminders']}
@@ -166,7 +169,7 @@ def execute(kind, values, db, shop):
     result['pending'] = None
     if kind == 'sale':
         invoice = db.execute('SELECT * FROM invoices WHERE id=?', (result['invoice_id'],)).fetchone()
-        result['message'] = f"Okay, I've recorded the sale for ₹{invoice['total_paise']/100:,.2f} and updated your stock. Invoice #{invoice['id']} is ready."
+        result['message'] = f"Okay, I've recorded a sale of ₹{invoice['total_paise']/100:,.2f} and updated the stock. Bill number {invoice['id']} is ready."
         if invoice['payment'] == 'credit':
             result['message'] += f" Added to {invoice['customer']}'s credit account."
     else:
@@ -187,11 +190,13 @@ def respond(payload, shop):
                 return json.loads(cached['response'])
             row = db.execute('SELECT * FROM conversations WHERE id=?', (session_id,)).fetchone()
             history = json.loads(row['history']) if row else []
+            previous_language = next((m['language'] for m in reversed(history) if m.get('language')), 'en-IN')
+            language = reply_language(text, payload.get('language', 'auto'), previous_language)
             pending = json.loads(row['pending']) if row and row['pending'] else None
             snapshot = shop.state(db)
         notice = None
         try:
-            parsed = interpret(text, history, pending, snapshot, shop)
+            parsed = interpret(text, history, pending, snapshot, shop, language)
         except services.ProviderError as error:
             notice = str(error)
             parsed = {'kind': 'chat', 'message': str(error) + ' Try a sample command or the quick action form.'}
@@ -220,9 +225,13 @@ def respond(payload, shop):
             else:
                 result = {'message': 'Tell me what you sold, or ask me about inventory, credit, reminders, and reports.'}
             result['awaiting_reply'] = bool(pending)
+            if language == 'hi-IN':
+                result['message'] = hindi_reply(kind, result, values, db, shop)
+            result['language'] = language
+            result['speech_text'] = speech_text(result['message'], language)
             if notice:
                 result['provider_error'] = notice
-            history += [{'role': 'user', 'content': text}, {'role': 'assistant', 'content': result['message'],
+            history += [{'role': 'user', 'content': text}, {'role': 'assistant', 'content': result['message'], 'language': language,
                         **({'invoice_id': result['invoice_id']} if result.get('invoice_id') else {})}]
             db.execute('INSERT INTO conversations(id,history,pending) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET history=excluded.history,pending=excluded.pending',
                        (session_id, json.dumps(history[-30:], ensure_ascii=False), json.dumps(pending) if pending else None))

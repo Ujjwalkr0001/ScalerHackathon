@@ -5,6 +5,10 @@ from pathlib import Path
 import urllib.error
 import urllib.request
 import uuid
+import io
+import wave
+from functools import lru_cache
+from speech import speech_text
 
 
 def load_env():
@@ -97,13 +101,15 @@ def transcribe(audio, language='en-IN'):
     if not audio.startswith(b'RIFF') or len(audio) < 1000:
         raise ProviderError('Please record a short voice message first.')
     if key('GNANI_STT_KEY'):
-        fields = {'language_code': language, 'format': 'transcribe', 'model': os.environ.get('GNANI_STT_MODEL', 'prisma-v3.0')}
+        fields = {'language_code': 'indic-auto' if language == 'auto' else language, 'format': 'transcribe', 'model': os.environ.get('GNANI_STT_MODEL', 'prisma-v3.0')}
         body, content_type = multipart(fields, audio, 'audio_file')
         result = request('https://api.vachana.ai/stt/v3', body,
                          {'X-API-Key-ID': key('GNANI_STT_KEY'), 'Content-Type': content_type}, 'Gnani speech recognition')
         text = json.loads(result).get('transcript', '')
     elif key('GROQ_API_KEY'):
-        body, content_type = multipart({'model': 'whisper-large-v3-turbo', 'language': language[:2]}, audio, 'file')
+        fields = {'model': 'whisper-large-v3-turbo'}
+        if language != 'auto': fields['language'] = language[:2]
+        body, content_type = multipart(fields, audio, 'file')
         result = request('https://api.groq.com/openai/v1/audio/transcriptions', body,
                          {'Authorization': 'Bearer ' + key('GROQ_API_KEY'), 'Content-Type': content_type}, 'Groq speech recognition')
         text = json.loads(result).get('text', '')
@@ -117,12 +123,37 @@ def transcribe(audio, language='en-IN'):
 def synthesize(text, language='en-IN'):
     if not key('GNANI_TTS_KEY'):
         raise ProviderError('Gnani voice key is not set. Browser spoken replies are available.')
-    body = {'text': text, 'model': os.environ.get('GNANI_TTS_MODEL', 'timbre-v2.5'),
-            'voice': ('Nalini' if language == 'hi-IN' and os.environ.get('GNANI_TTS_MODEL', 'timbre-v2.5') == 'timbre-v2.5' else os.environ.get('GNANI_TTS_VOICE', 'Kaveri')), 'language': language,
+    language = language if language in {'en-IN', 'hi-IN'} else ('hi-IN' if any('\u0900' <= c <= '\u097f' for c in text) else 'en-IN')
+    model = os.environ.get('GNANI_TTS_MODEL', 'timbre-v3.0')
+    voice = os.environ.get('GNANI_TTS_VOICE') or ('Shivani' if model == 'timbre-v3.0' else ('Nalini' if language == 'hi-IN' else 'Kaveri'))
+    return _synthesize(speech_text(text, language), language, model, voice)
+
+
+def repair_wav(audio):
+    """Replace the provider's streaming (0xffffffff) lengths with actual PCM lengths."""
+    try:
+        with wave.open(io.BytesIO(audio), 'rb') as source:
+            channels, width, rate = source.getnchannels(), source.getsampwidth(), source.getframerate()
+            frames = source.readframes(source.getnframes())
+        if not frames:
+            raise ValueError('Empty audio')
+        output = io.BytesIO()
+        with wave.open(output, 'wb') as target:
+            target.setnchannels(channels); target.setsampwidth(width); target.setframerate(rate)
+            # A short lead-in lets a sleeping output device settle before the first word.
+            target.writeframes(b'\0' * (int(rate * 0.18) * channels * width) + frames)
+        return output.getvalue()
+    except (wave.Error, EOFError, ValueError):
+        raise ProviderError('The voice service returned an invalid audio file. Please replay the reply.') from None
+
+
+@lru_cache(maxsize=24)
+def _synthesize(text, language, model, voice):
+    body = {'text': text, 'model': model, 'voice': voice, 'language': language, 'speed': 1.0,
             'audio_config': {'container': 'wav', 'encoding': 'linear_pcm', 'sample_rate': 24000,
                              'num_channels': 1, 'sample_width': 2}}
     result = request('https://api.vachana.ai/api/v1/tts/inference', json.dumps(body).encode(),
                      {'X-API-Key-ID': key('GNANI_TTS_KEY'), 'Content-Type': 'application/json'}, 'Gnani voice')
     if not result.startswith(b'RIFF'):
         raise ProviderError('Gnani did not return playable audio.')
-    return result
+    return repair_wav(result)

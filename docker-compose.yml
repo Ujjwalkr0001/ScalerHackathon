@@ -11,8 +11,8 @@ services:
       GNANI_STT_KEY: ${GNANI_STT_KEY:-}
       GNANI_TTS_KEY: ${GNANI_TTS_KEY:-}
       GNANI_STT_MODEL: ${GNANI_STT_MODEL:-prisma-v3.0}
-      GNANI_TTS_MODEL: ${GNANI_TTS_MODEL:-timbre-v2.5}
-      GNANI_TTS_VOICE: ${GNANI_TTS_VOICE:-Kaveri}
+      GNANI_TTS_MODEL: ${GNANI_TTS_MODEL:-timbre-v3.0}
+      GNANI_TTS_VOICE: ${GNANI_TTS_VOICE:-Shivani}
     volumes:
       - shop_data:/app/data
     restart: unless-stopped

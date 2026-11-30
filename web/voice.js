@@ -1,4 +1,37 @@
 // Capture mono PCM rather than browser-specific WebM, which the speech API does not accept.
+class AudioReplyPlayer {
+  constructor() { this.version = 0; this.context = null; }
+  async unlock() {
+    this.context ||= new AudioContext({ latencyHint: 'interactive' });
+    await this.context.resume();
+  }
+  stop() {
+    this.version++;
+    if (this.source) {
+      this.source.onended = null;
+      try { this.source.stop(); } catch {}
+      this.source.disconnect(); this.source = null;
+    }
+    this.finish?.(false); this.finish = null;
+  }
+  async play(bytes, onStart = () => {}) {
+    this.stop(); const version = this.version;
+    await this.unlock();
+    if (version !== this.version) return false;
+    const buffer = await this.context.decodeAudioData(bytes);
+    if (version !== this.version) return false;
+    return new Promise(resolve => {
+      const source = this.context.createBufferSource(); source.buffer = buffer;
+      source.connect(this.context.destination); this.source = source; this.finish = resolve;
+      source.onended = () => { source.disconnect(); if (this.source === source) this.source = null; this.finish = null; resolve(true); };
+      // Schedule only after decoding and resuming, always from sample zero.
+      source.start(this.context.currentTime + 0.06, 0);
+      onStart(buffer.duration);
+    });
+  }
+}
+window.AudioReplyPlayer = AudioReplyPlayer;
+
 class WavRecorder {
   async start(onAutoStop) {
     this.parts = []; this.frames = 0; this.heardSpeech = false; this.started = performance.now();

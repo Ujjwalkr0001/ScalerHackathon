@@ -14,7 +14,7 @@ You can also run `python server.py` with Python 3.10 or newer. The server reads 
 
 ## Try it
 
-Tap the microphone, speak, then pause or tap again to send. The app records up to 25 seconds of mono WAV. Choose English or Hindi/Hinglish. Enable **Hands-free follow-ups** to answer a follow-up question without tapping the mic again. You can also type or use Wispr Flow in the message field.
+Tap the microphone, speak, then pause or tap again to send. The app records up to 25 seconds of mono WAV. Choose **Auto · English / हिन्दी**, **English**, or **हिन्दी**. Auto detects English/Hindi and keeps the language for short follow-up answers. Hindi mode gives Hindi confirmations and questions. Enable **Hands-free follow-ups** to answer a follow-up question without tapping the mic again. You can also type or use Wispr Flow in the message field.
 
 Example conversation:
 
@@ -39,7 +39,7 @@ Other examples:
 - `How much sugar do I have left?`
 - `Cheeni ka rate 54 rupees kar do`
 
-The **Quick actions** forms cover the same workflows, including invoices with several items. The conversation stays visible; an invoice appears as a button in the conversation. The speaker button turns spoken replies off. Conversation history and pending details survive a refresh, and requests have identifiers to prevent a retried message from recording a sale twice.
+The **Quick actions** forms cover the same workflows, including invoices with several items. The conversation stays visible; an invoice appears as a button in the conversation. The speaker button turns spoken replies off, and **Listen again** replays a reply. Conversation history and pending details survive a refresh, and requests have identifiers to prevent a retried message from recording a sale twice.
 
 ## What it does
 
@@ -54,7 +54,7 @@ The **Quick actions** forms cover the same workflows, including invoices with se
 
 Copy `.env.example` to `.env` and set `GROQ_API_KEY`, `GNANI_STT_KEY`, and `GNANI_TTS_KEY` to enable the full conversation and voice path. The local `.env` is ignored by Git and excluded from the Docker build. Docker Compose passes keys into the container; Python reads `.env` when run directly. The browser receives no API keys. A deployment without `.env` still starts: core command patterns, all ledger screens and forms, and browser speech where available continue working.
 
-The assistant uses [Groq structured outputs](https://console.groq.com/docs/structured-outputs), with `openai/gpt-oss-120b` by default. [Gnani STT](https://docs.gnani.ai/api/STT/speech-to-text) uses Prisma v3.0; [Gnani TTS](https://docs.gnani.ai/api/TTS/tts-inference) uses Timbre v2.5. The sample environment lists the model and voice overrides. If only Groq is set, recorded audio uses Groq Whisper. If Gnani TTS is unavailable, the app shows the error and uses the browser voice. A rejected or expired key is shown clearly.
+The assistant uses [Groq structured outputs](https://console.groq.com/docs/structured-outputs), with `openai/gpt-oss-120b` by default. [Gnani STT](https://docs.gnani.ai/api/STT/speech-to-text) uses Prisma v3.0; [Gnani TTS](https://docs.gnani.ai/api/TTS/tts-inference) uses Timbre v3.0 with the multilingual Shivani voice. The sample environment lists the model and voice overrides. Amounts, dates, quantities, and bill numbers are converted to spoken words in the chosen language. The server repairs streaming WAV length headers, and the browser decodes the complete reply before playing from its first sample through a persistent audio context. Recent voice replies are cached in memory. If only Groq is set, recorded audio uses Groq Whisper. If Gnani TTS is unavailable, the app shows the error and uses a matching browser voice when installed. A rejected or expired key is shown clearly.
 
 Microphone recording needs permission and a secure context (localhost or HTTPS). Voice audio is sent to the configured speech provider for transcription; chat history and the shop snapshot are sent to Groq when flexible interpretation is needed. This app does not save audio files. Records and conversation history are stored in SQLite. Stock and customer balance answers come from the database, and the AI never directly writes to it.
 
@@ -64,6 +64,7 @@ The SQLite file is local to this deployment. For a real multi-shop rollout, add 
 
 ```bash
 python -m unittest discover -s tests -v
+node --test tests/playback.test.cjs
 ```
 
 The tests cover sale and stock changes, invoice creation, amount-only sale clarification, credit follow-ups and repayment, duplicate requests, separate conversations, cancellation, price updates, reminders, nearby quotes, and the monthly report. Browser QA also checks the microphone recording path and spoken replies with a generated test recording; manual microphone quality depends on the device and room noise.

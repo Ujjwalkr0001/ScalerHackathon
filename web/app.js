@@ -10,30 +10,38 @@ let listening = false;
 let notified = new Set();
 let providerConfig = { groq: false, stt: false, tts: false };
 let busy = false, speaking = false, recorder = null, recordingStarting = false;
-let currentAudio = null, currentAudioUrl = null, cancelAudioWait = null, speechVersion = 0;
+let speechVersion = 0, speechRequest = null;
+const replyPlayer = new AudioReplyPlayer();
+const preferredLanguage = localStorage.getItem('boli-language') || 'auto';
 const sessionId = localStorage.getItem('boli-session') || crypto.randomUUID();
 localStorage.setItem('boli-session', sessionId);
 const controls = document.createElement('div');
 controls.className = 'voice-controls';
-controls.innerHTML = `<label>Speak in <select id="voiceLanguage" aria-label="Voice language"><option value="en-IN">English</option><option value="hi-IN">Hindi / Hinglish</option></select></label><label class="handsfree"><input type="checkbox" id="handsFree"> Hands-free follow-ups</label><button type="button" id="newConversation" class="text-link">New conversation</button>`;
+controls.innerHTML = `<label>Speak in <select id="voiceLanguage" aria-label="Voice language"><option value="auto">Auto · English / हिन्दी</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></label><label class="handsfree"><input type="checkbox" id="handsFree"> Hands-free follow-ups</label><button type="button" id="newConversation" class="text-link">New conversation</button>`;
 $('#commandForm').before(controls);
+$('#voiceLanguage').value = preferredLanguage;
+$('#voiceLanguage').addEventListener('change', () => { stopSpeaking(); localStorage.setItem('boli-language', $('#voiceLanguage').value); if (!busy) voiceState('Ready. Tell me what you need.'); });
 const thread = document.createElement('div');
 thread.id = 'conversation'; thread.className = 'conversation'; thread.setAttribute('role', 'log'); thread.setAttribute('aria-live', 'polite');
 controls.before(thread);
 const providerLabel = document.createElement('p'); providerLabel.id = 'providerLabel'; providerLabel.className = 'provider-label';
 $('.voice-card').append(providerLabel);
 
-function appendMessage(role, content, invoiceId = null, error = false) {
+function appendMessage(role, content, invoiceId = null, error = false, language = null, spoken = null) {
   const message = document.createElement('div'); message.className = `chat-message ${role} ${error ? 'chat-error' : ''}`;
   message.innerHTML = `<span class="chat-avatar">${role === 'user' ? 'You' : 'b.'}</span><div><small>${role === 'user' ? 'YOU' : 'BOLI'}</small><p>${safe(content)}</p>${invoiceId ? `<button class="invoice-chat-button" data-invoice="${Number(invoiceId)}">View invoice #${Number(invoiceId)}</button>` : ''}</div>`;
   thread.append(message); thread.scrollTop = thread.scrollHeight;
+  if (role === 'assistant') {
+    const replay = document.createElement('button'); replay.type = 'button'; replay.className = 'replay-reply';
+    replay.textContent = '↻ Listen again'; replay.setAttribute('aria-label', 'Listen to this reply again');
+    replay.addEventListener('click', () => { replyPlayer.unlock().catch(() => {}); speak(content, false, language, spoken, true); });
+    message.lastElementChild.append(replay);
+  }
 }
 function stopSpeaking() {
   speechVersion++; speaking = false;
-  currentAudio?.pause(); currentAudio = null;
-  cancelAudioWait?.(); cancelAudioWait = null;
-  if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
-  currentAudioUrl = null;
+  replyPlayer.stop();
+  speechRequest?.abort(); speechRequest = null;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 function voiceState(message) {
@@ -43,7 +51,7 @@ function voiceState(message) {
   $('#commandForm button').disabled = busy;
   $('#micBtn').disabled = busy || recordingStarting;
 }
-async function speak(message, followUp = false) {
+async function speak(message, followUp = false, language = null, spoken = null, force = false) {
   stopSpeaking(); const version = speechVersion;
   const after = () => {
     if (version !== speechVersion) return;
@@ -51,16 +59,17 @@ async function speak(message, followUp = false) {
     voiceState(followUp ? 'Your turn. Tap the mic or type your reply.' : 'Ready. Tell me what you need.');
     if (followUp && $('#handsFree').checked && activePage === 'home' && !busy) toggleMic();
   };
-  if (!soundOn) { after(); return; }
-  speaking = true; voiceState('Boli is speaking…');
+  if (!soundOn && !force) { after(); return; }
+  language ||= $('#voiceLanguage').value === 'hi-IN' || /[\u0900-\u097f]/.test(message) ? 'hi-IN' : 'en-IN';
+  speaking = true; voiceState('Preparing Boli’s reply…');
   if (providerConfig.tts) {
     try {
-      const response = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.replace(/₹/g, 'rupees '), language: $('#voiceLanguage').value }) });
+      speechRequest = new AbortController();
+      const response = await fetch('/api/speak', { method: 'POST', signal: speechRequest.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: spoken || message, language }) });
       if (!response.ok) throw new Error((await response.json()).error);
-      const blob = await response.blob(); if (version !== speechVersion) return;
-      const url = URL.createObjectURL(blob); currentAudioUrl = url; const audio = new Audio(url); currentAudio = audio;
-      await new Promise((resolve, reject) => { cancelAudioWait = resolve; audio.onended = resolve; audio.onerror = reject; audio.play().catch(reject); });
-      URL.revokeObjectURL(url); if (version === speechVersion) { currentAudio = null; currentAudioUrl = null; cancelAudioWait = null; } after(); return;
+      const bytes = await response.arrayBuffer(); if (version !== speechVersion) return;
+      await replyPlayer.play(bytes, () => { if (version === speechVersion) voiceState('Boli is speaking…'); });
+      after(); return;
     } catch (error) {
       if (version !== speechVersion) return;
       providerLabel.textContent = `Gnani voice unavailable: ${error.message || 'playback failed'}. Using the browser voice.`;
@@ -68,7 +77,15 @@ async function speak(message, followUp = false) {
   }
   if (version !== speechVersion) return;
   if ('speechSynthesis' in window) {
-    const utterance = new SpeechSynthesisUtterance(message); utterance.lang = $('#voiceLanguage').value;
+    await new Promise(resolve => {
+      if (speechSynthesis.getVoices().length) resolve();
+      else { speechSynthesis.addEventListener('voiceschanged', resolve, { once: true }); setTimeout(resolve, 300); }
+    });
+    if (version !== speechVersion) return;
+    const utterance = new SpeechSynthesisUtterance(spoken || message); utterance.lang = language;
+    utterance.voice = speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase() === language.toLowerCase()) || speechSynthesis.getVoices().find(voice => voice.lang.startsWith(language.slice(0, 2))) || null;
+    utterance.rate = 0.97;
+    voiceState('Boli is speaking…');
     utterance.onend = after; utterance.onerror = after; speechSynthesis.speak(utterance);
   } else after();
 }
@@ -96,13 +113,14 @@ async function runCommand(text) {
   if (!command || busy) return;
   $('#response').hidden = true;
   stopSpeaking(); busy = true;
+  replyPlayer.unlock().catch(() => {});
   appendMessage('user', command);
   $('#commandInput').value = '';
   voiceState('Thinking…');
   let reply = null;
   try {
-    const result = await api('/api/chat', { method: 'POST', body: JSON.stringify({ text: command, session_id: sessionId, request_id: crypto.randomUUID() }) });
-    appendMessage('assistant', result.message, result.invoice_id, !!result.provider_error);
+    const result = await api('/api/chat', { method: 'POST', body: JSON.stringify({ text: command, language: $('#voiceLanguage').value, session_id: sessionId, request_id: crypto.randomUUID() }) });
+    appendMessage('assistant', result.message, result.invoice_id, !!result.provider_error, result.language, result.speech_text);
     reply = result;
     await refresh();
     if (result.page) openPage(result.page);
@@ -113,7 +131,7 @@ async function runCommand(text) {
     reply = { message: error.message, awaiting_reply: false };
   } finally {
     busy = false; voiceState('Ready for your next message.');
-    if (reply) speak(reply.message, reply.awaiting_reply);
+    if (reply) speak(reply.message, reply.awaiting_reply, reply.language, reply.speech_text);
   }
 }
 function openPage(page) {
@@ -250,9 +268,10 @@ function setupVoice() {
 async function toggleMic() {
   if (busy || recordingStarting) return;
   stopSpeaking();
+  replyPlayer.unlock().catch(() => {});
   if (!(providerConfig.stt || providerConfig.groq)) {
     if (!recognition) { showResponse('No speech key is set and this browser has no dictation. You can type here.', true); return; }
-    recognition.lang = $('#voiceLanguage').value;
+    recognition.lang = $('#voiceLanguage').value === 'auto' ? 'en-IN' : $('#voiceLanguage').value;
     try { if (listening) recognition.stop(); else recognition.start(); } catch { voiceState('Tap the mic to try again.'); }
     return;
   }
@@ -282,7 +301,7 @@ async function initializeAssistant() {
   providerConfig = await api('/api/config');
   providerLabel.textContent = `${providerConfig.stt ? 'Gnani speech input' : providerConfig.groq ? 'Groq speech input' : 'Browser dictation'} · ${providerConfig.groq ? 'Groq conversation' : 'Built-in conversation'} · ${providerConfig.tts ? 'Gnani spoken replies' : 'Browser spoken replies'}`;
   const saved = await api(`/api/conversation?session_id=${encodeURIComponent(sessionId)}`);
-  if (saved.history.length) saved.history.forEach(item => appendMessage(item.role === 'user' ? 'user' : 'assistant', item.content, item.invoice_id));
+  if (saved.history.length) saved.history.forEach(item => appendMessage(item.role === 'user' ? 'user' : 'assistant', item.content, item.invoice_id, false, item.language));
   else appendMessage('assistant', "Hi, I'm Boli. Tell me what happened in your shop. You can say, ‘I sold sugar for 200 rupees.’");
   setupVoice();
 }
