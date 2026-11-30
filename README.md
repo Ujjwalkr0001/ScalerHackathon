@@ -1,5 +1,7 @@
 # Chotu
 
+[View the 8-page project pitch (PDF)](docs/Chotu_Hackathon_Pitch.pdf).
+
 A conversational shop assistant for the **Small business** track of Scaler × Wispr Flow's *India Runs on Voice* hackathon. Speak into the microphone: Gnani transcribes, OpenAI understands the conversation, the app updates SQLite, and Gnani speaks a confirmation. Inventory, credit book, nearby sellers, reminders, and reports also have their own screens.
 
 ## Run with Docker
