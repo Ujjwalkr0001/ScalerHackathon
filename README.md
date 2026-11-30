@@ -1,6 +1,6 @@
 # Boli Khata
 
-A conversational shop assistant for the **Small business** track of Scaler × Wispr Flow's *India Runs on Voice* hackathon. Speak into the microphone: Gnani transcribes, Groq understands the conversation, the app updates SQLite, and Gnani speaks a confirmation. Inventory, credit book, nearby sellers, reminders, and reports also have their own screens.
+A conversational shop assistant for the **Small business** track of Scaler × Wispr Flow's *India Runs on Voice* hackathon. Speak into the microphone: Gnani transcribes, OpenAI understands the conversation, the app updates SQLite, and Gnani speaks a confirmation. Inventory, credit book, nearby sellers, reminders, and reports also have their own screens.
 
 ## Run with Docker
 
@@ -21,7 +21,7 @@ Example conversation:
 > You: I sold sugar for 200 rupees.  
 > Boli: Got it, ₹200.00 of Sugar. How many kg did you sell?  
 > You: 2 kg, paid in cash.  
-> Boli: Okay, I've recorded the sale for ₹200.00 and updated your stock. Invoice #1 is ready.
+> Boli: Okay, I've recorded a sale of ₹200.00 and updated the stock. Bill number 1 is ready.
 
 The app asks for quantity because a rupee amount alone does not tell it how much stock was sold. It keeps the stated sale amount, uses the actual quantity to reduce stock, and leaves the inventory's general selling price unchanged. For credit it asks for a customer name. Say `cancel` to discard a pending action.
 
